@@ -99,6 +99,10 @@ body {
   color: var(--accent-cyan);
 }
 
+.stat-value.warning {
+  color: #fb7185;
+}
+
 .hud-actions {
   display: flex;
   align-items: center;

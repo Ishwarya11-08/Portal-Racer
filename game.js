@@ -117,6 +117,7 @@
           name: 'Neon Circuit',
           laps: 2,
           parTime: 32,
+          timeLimit: 60,
           tutorialHint: 'USE WASD / ARROWS TO DRIVE  •  ENTER SAFE (WIDE) OR RISK (SHORTCUT) PORTAL',
           spawn: { x: 240, y: 585, angle: 0 },
           walls: [
@@ -157,6 +158,7 @@
           name: 'Twin-Gate Gauntlet',
           laps: 2,
           parTime: 38,
+          timeLimit: 75,
           spawn: { x: 180, y: 600, angle: 0 },
           walls: [
             ...outerWalls,
@@ -204,6 +206,7 @@
           name: 'Hyper-Loop Arena',
           laps: 3,
           parTime: 54,
+          timeLimit: 100,
           spawn: { x: 210, y: 605, angle: 0 },
           walls: [
             ...outerWalls,
@@ -1538,6 +1541,7 @@
       this.hudTime = document.getElementById('hud-time');
       this.hudSpeed = document.getElementById('hud-speed');
       this.hudScore = document.getElementById('hud-score');
+      this.hudRoute = document.getElementById('hud-route');
 
       this.levelManager = new LevelManager();
       this.physics = new PhysicsEngine();
@@ -1626,6 +1630,10 @@
       if (this.state === 'MENU' || this.state === 'PAUSED') {
         this.state = 'PLAYING';
         this._hideOverlay();
+      } else if (this.state === 'TIME_UP') {
+        this._loadCurrentLevel();
+        this.state = 'PLAYING';
+        this._hideOverlay();
       } else if (this.state === 'LEVEL_COMPLETE') {
         this.levelManager.nextLevel();
         this._loadCurrentLevel();
@@ -1669,12 +1677,27 @@
 
     _updateHUD() {
       const level = this.levelManager.getCurrentLevel();
-      this.hudLevel.textContent = `${this.levelManager.currentIndex + 1} / ${this.levelManager.levels.length}`;
+      const timeLimit = level.timeLimit || 60;
+      const remaining = Math.max(0, timeLimit - this.raceState.elapsed);
+      const selectedRoute = this.raceState.routesTaken.length
+        ? this.raceState.routesTaken[this.raceState.routesTaken.length - 1]
+        : 'NONE';
+
+      // Summarize available entrance-to-destination portal pairs (e.g. S1→S2, R1→R2)
+      const pairs = [];
+      for (let i = 0; i < level.portals.length; i += 2) {
+        const p = level.portals[i];
+        if (p) pairs.push(`${p.id}→${p.targetId}`);
+      }
+
+      this.hudLevel.textContent = `${this.levelManager.currentIndex + 1} / ${this.levelManager.levels.length} (${level.name})`;
       this.hudLap.textContent = `${this.raceState.lap} / ${level.laps}`;
       this.hudCheckpoint.textContent = `${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`;
-      this.hudTime.textContent = `${this.raceState.elapsed.toFixed(2)}s`;
+      this.hudTime.textContent = `${remaining.toFixed(2)}s`;
+      this.hudTime.classList.toggle('warning', remaining <= 10);
       this.hudSpeed.textContent = `${Math.round(this.physics.car.speed)}`;
       this.hudScore.textContent = `${Math.max(0, Math.round(this.raceState.score))}`;
+      this.hudRoute.textContent = `${selectedRoute} | ${pairs.join(', ')}`;
     }
 
     _loop(timestamp) {
@@ -1695,7 +1718,16 @@
         }
         this._updateHUD();
 
-        if (this.raceState.completed) {
+        const remaining = (level.timeLimit || 60) - this.raceState.elapsed;
+        if (remaining <= 0 && !this.raceState.completed) {
+          this.state = 'TIME_UP';
+          this._showOverlay(
+            `${level.name.toUpperCase()}`,
+            'TIME EXPIRED',
+            `Score: ${Math.max(0, Math.round(this.raceState.score))}  |  Checkpoints: ${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`,
+            'Retry Level'
+          );
+        } else if (this.raceState.completed) {
           const riskCount = this.raceState.routesTaken.filter((r) => r === 'RISK').length;
           const hazardHits = this.raceState.hazardHits || 0;
           const wallHits = this.raceState.wallHits || 0;
