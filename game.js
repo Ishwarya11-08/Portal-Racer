@@ -760,20 +760,26 @@
 
     _drawPortals(ctx, portals, timeSec) {
       for (const portal of portals) {
+        const target = portals.find((p) => p.id === portal.targetId);
+        const dirAngle = target
+          ? Math.atan2(target.y - portal.y, target.x - portal.x)
+          : 0;
+
         ctx.save();
         ctx.translate(portal.x, portal.y);
 
         // Outer glow
-        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, portal.radius * 1.35);
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, portal.radius * 1.45);
         grad.addColorStop(0, portal.color);
-        grad.addColorStop(0.55, `${portal.color}55`);
+        grad.addColorStop(0.5, `${portal.color}55`);
         grad.addColorStop(1, 'transparent');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(0, 0, portal.radius * 1.35, 0, Math.PI * 2);
+        ctx.arc(0, 0, portal.radius * 1.45, 0, Math.PI * 2);
         ctx.fill();
 
-        // Rotating ring
+        // Outer rotating ring
+        ctx.save();
         ctx.rotate(timeSec * 3.5);
         ctx.strokeStyle = portal.color;
         ctx.lineWidth = 3;
@@ -781,6 +787,51 @@
         ctx.beginPath();
         ctx.arc(0, 0, portal.radius, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+
+        // Inner counter-rotating energy ring
+        ctx.save();
+        ctx.rotate(-timeSec * 5);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 10]);
+        ctx.beginPath();
+        ctx.arc(0, 0, portal.radius * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Orbiting energy particles
+        for (let i = 0; i < 3; i++) {
+          const a = timeSec * 4 + (i * Math.PI * 2) / 3;
+          const px = Math.cos(a) * (portal.radius + 5);
+          const py = Math.sin(a) * (portal.radius + 5);
+          ctx.fillStyle = portal.color;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Directional indicator pointing toward linked destination
+        if (target) {
+          ctx.save();
+          ctx.rotate(dirAngle);
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.moveTo(portal.radius + 11, 0);
+          ctx.lineTo(portal.radius + 4, -5);
+          ctx.lineTo(portal.radius + 4, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Portal ID badge
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(portal.id, 0, 0);
 
         ctx.restore();
       }
