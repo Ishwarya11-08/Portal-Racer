@@ -119,11 +119,17 @@
           spawn: { x: 240, y: 585, angle: 0 },
           walls: [
             ...outerWalls,
-            { x: 220, y: 200, w: 760, h: 320 }
+            { x: 220, y: 200, w: 760, h: 320 },
+            // Narrow chicane obstacle guarding the Risky Shortcut
+            { x: 760, y: 520, w: 28, h: 96 }
           ],
           portals: [
-            { id: 'A1', x: 1090, y: 585, radius: 28, targetId: 'A2', color: '#38bdf8' },
-            { id: 'A2', x: 1090, y: 120, radius: 28, targetId: 'A1', color: '#fb923c' }
+            // Safe Route: wide, predictable outer-corner warp
+            { id: 'S1', x: 1090, y: 585, radius: 28, targetId: 'S2', color: '#38bdf8', label: 'SAFE' },
+            { id: 'S2', x: 1090, y: 120, radius: 28, targetId: 'S1', color: '#fb923c', label: 'SAFE' },
+            // Risky Shortcut: shorter distance through narrow chicane
+            { id: 'R1', x: 855, y: 635, radius: 25, targetId: 'R2', color: '#f43f5e', label: 'RISK' },
+            { id: 'R2', x: 660, y: 112, radius: 25, targetId: 'R1', color: '#e879f9', label: 'RISK' }
           ],
           boostPads: [
             { x: 560, y: 85, w: 90, h: 40, angle: Math.PI }
@@ -867,6 +873,12 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(portal.id, 0, 0);
+
+        if (portal.label) {
+          ctx.fillStyle = portal.color;
+          ctx.font = '800 9px "Segoe UI", sans-serif';
+          ctx.fillText(portal.label, 0, portal.radius + 14);
+        }
 
         ctx.restore();
       }
