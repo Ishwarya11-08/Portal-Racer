@@ -154,10 +154,10 @@
             { x: 510, y: 330, w: 180, h: 60 }
           ],
           portals: [
-            { id: 'B1', x: 600, y: 600, radius: 26, targetId: 'B2', color: '#22d3ee' },
-            { id: 'B2', x: 600, y: 110, radius: 26, targetId: 'B1', color: '#e879f9' },
-            { id: 'C1', x: 1090, y: 360, radius: 26, targetId: 'C2', color: '#facc15' },
-            { id: 'C2', x: 115, y: 110, radius: 26, targetId: 'C1', color: '#a78bfa' }
+            { id: 'B1', x: 600, y: 600, radius: 26, targetId: 'B2', color: '#22d3ee', label: 'RISK', hint: 'MID-CUT' },
+            { id: 'B2', x: 600, y: 110, radius: 26, targetId: 'B1', color: '#e879f9', label: 'RISK' },
+            { id: 'C1', x: 1090, y: 360, radius: 26, targetId: 'C2', color: '#facc15', label: 'SAFE', hint: 'OUTER WARP' },
+            { id: 'C2', x: 115, y: 110, radius: 26, targetId: 'C1', color: '#a78bfa', label: 'SAFE' }
           ],
           boostPads: [
             { x: 330, y: 605, w: 80, h: 36, angle: 0 },
