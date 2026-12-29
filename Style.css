@@ -132,6 +132,18 @@ body {
   color: #fed7aa;
 }
 
+.audio-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#volume-slider {
+  width: 72px;
+  accent-color: var(--accent-cyan);
+  cursor: pointer;
+}
+
 .arena-wrapper {
   position: relative;
   flex: 1;

@@ -70,6 +70,7 @@
       if (!e.repeat) {
         if (code === 'KeyR') this.onAction('restart');
         if (code === 'KeyP' || code === 'Escape') this.onAction('pause');
+        if (code === 'KeyM') this.onAction('mute');
         if (code === 'Enter') this.onAction('confirm');
       }
 
@@ -88,6 +89,197 @@
         right: this.keys.has('KeyD') || this.keys.has('ArrowRight'),
         drift: this.keys.has('Space')
       };
+    }
+  }
+
+  /* =========================================================================
+   * 2B. SOUND & MUSIC MANAGER (Web Audio API)
+   * ========================================================================= */
+  class SoundManager {
+    constructor() {
+      this.ctx = null;
+      this.masterGain = null;
+      this.engineOsc = null;
+      this.engineGain = null;
+      this.brakeOsc = null;
+      this.brakeGain = null;
+      this.muted = false;
+      this.volume = 0.6;
+      this.musicTimer = null;
+      this.musicStep = 0;
+    }
+
+    unlock() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : this.volume;
+        this.masterGain.connect(this.ctx.destination);
+        this._initContinuousChannels();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+    }
+
+    _initContinuousChannels() {
+      // Engine hum oscillator
+      this.engineOsc = this.ctx.createOscillator();
+      this.engineGain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 380;
+
+      this.engineOsc.type = 'sawtooth';
+      this.engineOsc.frequency.value = 65;
+      this.engineGain.gain.value = 0;
+
+      this.engineOsc.connect(filter);
+      filter.connect(this.engineGain);
+      this.engineGain.connect(this.masterGain);
+      this.engineOsc.start();
+
+      // Braking / tire drift whine
+      this.brakeOsc = this.ctx.createOscillator();
+      this.brakeGain = this.ctx.createGain();
+      this.brakeOsc.type = 'triangle';
+      this.brakeOsc.frequency.value = 420;
+      this.brakeGain.gain.value = 0;
+      this.brakeOsc.connect(this.brakeGain);
+      this.brakeGain.connect(this.masterGain);
+      this.brakeOsc.start();
+    }
+
+    setVolume(val) {
+      this.volume = Math.max(0, Math.min(1, val));
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+      }
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+      }
+      return this.muted;
+    }
+
+    updateVehicleAudio(car, active) {
+      if (!this.ctx || !this.engineGain || !this.brakeGain) return;
+      const now = this.ctx.currentTime;
+      if (!active || this.muted) {
+        this.engineGain.gain.setTargetAtTime(0, now, 0.06);
+        this.brakeGain.gain.setTargetAtTime(0, now, 0.06);
+        return;
+      }
+
+      const speedRatio = Math.min(1, car.speed / CONFIG.CAR.MAX_SPEED);
+      const targetFreq = 62 + speedRatio * 135 + (car.accelerating ? 20 : 0);
+      const targetGain = car.accelerating ? 0.08 + speedRatio * 0.07 : 0.025 + speedRatio * 0.03;
+
+      this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.05);
+      this.engineGain.gain.setTargetAtTime(targetGain, now, 0.06);
+
+      const brakingActive = (car.braking || car.drifting) && car.speed > 75;
+      this.brakeOsc.frequency.setTargetAtTime(340 + speedRatio * 220, now, 0.05);
+      this.brakeGain.gain.setTargetAtTime(brakingActive ? 0.035 : 0, now, 0.05);
+    }
+
+    startMusic() {
+      if (this.musicTimer) return;
+      const bassNotes = [55, 55, 65.41, 73.42, 55, 55, 82.41, 73.42];
+      const leadNotes = [220, 261.63, 329.63, 293.66, 220, 329.63, 392.0, 329.63];
+
+      this.musicTimer = setInterval(() => {
+        if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+        const step = this.musicStep % 8;
+        this._playNote(bassNotes[step], 'sawtooth', 0.14, 0.055, 320);
+        if (this.musicStep % 2 === 0) {
+          this._playNote(leadNotes[step], 'triangle', 0.12, 0.035, 900);
+        }
+        this.musicStep += 1;
+      }, 220);
+    }
+
+    stopMusic() {
+      if (this.musicTimer) {
+        clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
+    }
+
+    _playNote(freq, type, duration, gainVal, filterFreq = 1200) {
+      if (!this.ctx || !this.masterGain || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(filterFreq, now);
+
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    playPortal() {
+      if (!this.ctx || !this.masterGain || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.22);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.25);
+      this._playNote(660, 'triangle', 0.18, 0.08, 2200);
+    }
+
+    playCollision(kind = 'wall') {
+      if (!this.ctx || !this.masterGain || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = kind === 'hazard' ? 'sawtooth' : 'square';
+      osc.frequency.setValueAtTime(kind === 'hazard' ? 210 : 120, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+      gain.gain.setValueAtTime(kind === 'hazard' ? 0.16 : 0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    }
+
+    playCheckpoint() {
+      this._playNote(523.25, 'triangle', 0.1, 0.09, 2000);
+      setTimeout(() => this._playNote(659.25, 'triangle', 0.14, 0.09, 2200), 65);
+    }
+
+    playBoost() {
+      this._playNote(440, 'sawtooth', 0.14, 0.07, 1800);
+    }
+
+    playWin() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, idx) => {
+        setTimeout(() => this._playNote(n, 'triangle', 0.22, 0.11, 2400), idx * 95);
+      });
     }
   }
 
@@ -283,9 +475,11 @@
    * 4. PHYSICS ENGINE
    * ========================================================================= */
   class PhysicsEngine {
-    constructor() {
+    constructor(sound = null) {
+      this.sound = sound;
       this.car = this._createCarState({ x: 0, y: 0, angle: 0 });
       this.particles = [];
+      this.toasts = [];
     }
 
     _createCarState(spawn) {
@@ -314,6 +508,7 @@
     resetCar(spawn) {
       this.car = this._createCarState(spawn);
       this.particles = [];
+      this.toasts = [];
     }
 
     update(dt, controls, level, raceState, timeSec = 0) {
@@ -325,7 +520,7 @@
       this._checkPortals(this.car, level.portals, raceState);
       this._checkCheckpointsAndFinish(this.car, level, raceState);
 
-      // Update particles
+      // Update particles & floating route toasts
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.x += p.vx * dt;
@@ -333,6 +528,14 @@
         p.life -= dt;
         if (p.life <= 0) {
           this.particles.splice(i, 1);
+        }
+      }
+      for (let i = this.toasts.length - 1; i >= 0; i--) {
+        const t = this.toasts[i];
+        t.y -= 26 * dt;
+        t.life -= dt;
+        if (t.life <= 0) {
+          this.toasts.splice(i, 1);
         }
       }
     }
@@ -458,6 +661,17 @@
               raceState.score = Math.max(0, raceState.score - 25);
               raceState.wallHits = (raceState.wallHits || 0) + 1;
               car.wallPenaltyCooldown = 0.6;
+              if (this.sound) this.sound.playCollision('wall');
+              for (let i = 0; i < 8; i++) {
+                this._spawnParticle(
+                  closestX,
+                  closestY,
+                  (Math.random() - 0.5) * 140,
+                  (Math.random() - 0.5) * 140,
+                  '#bae6fd',
+                  0.3
+                );
+              }
             }
             car.vx -= (1 + CONFIG.CAR.BOUNCE) * dot * nx;
             car.vy -= (1 + CONFIG.CAR.BOUNCE) * dot * ny;
@@ -500,6 +714,7 @@
           car.vx += Math.cos(pad.angle) * CONFIG.BOOST_IMPULSE;
           car.vy += Math.sin(pad.angle) * CONFIG.BOOST_IMPULSE;
           car.boostCooldown = CONFIG.BOOST_COOLDOWN;
+          if (!car.isAI && this.sound) this.sound.playBoost();
           for (let i = 0; i < 10; i++) {
             this._spawnParticle(
               car.x,
@@ -568,6 +783,7 @@
             raceState.hazardHits = (raceState.hazardHits || 0) + 1;
             raceState.elapsed += 1.5;
             raceState.score = Math.max(0, raceState.score - 150);
+            if (this.sound) this.sound.playCollision('hazard');
           }
 
           for (let i = 0; i < 14; i++) {
@@ -694,6 +910,9 @@
             }
             const portalBonus = portal.label === 'RISK' ? 350 : portal.label === 'SAFE' ? 200 : 150;
             raceState.score += portalBonus;
+            if (this.sound) this.sound.playPortal();
+            const label = portal.label === 'RISK' ? `RISK SHORTCUT +${portalBonus}` : portal.label === 'SAFE' ? `SAFE ROUTE +${portalBonus}` : `PORTAL WARP +${portalBonus}`;
+            this._spawnToast(target.x, target.y - 36, label, target.color);
           }
 
           // Exit activation burst
@@ -720,6 +939,8 @@
         if (this._circleIntersectsRect(car.x, car.y, CONFIG.CAR.RADIUS, cp)) {
           raceState.nextCheckpoint += 1;
           raceState.score += 150;
+          if (this.sound) this.sound.playCheckpoint();
+          this._spawnToast(car.x, car.y - 28, 'CHECKPOINT +150', '#34d399');
           return;
         }
 
@@ -759,6 +980,10 @@
 
     _spawnParticle(x, y, vx, vy, color, life) {
       this.particles.push({ x, y, vx, vy, color, life, maxLife: life });
+    }
+
+    _spawnToast(x, y, text, color) {
+      this.toasts.push({ x, y, text, color, life: 1.05, maxLife: 1.05 });
     }
   }
 
@@ -946,6 +1171,7 @@
         this._drawCar(ctx, aiController.car, true);
       }
       this._drawCar(ctx, physics.car, false);
+      this._drawToasts(ctx, physics.toasts);
 
       if (level.tutorialHint) {
         let text = level.tutorialHint;
@@ -1379,6 +1605,22 @@
       ctx.globalAlpha = 1;
     }
 
+    _drawToasts(ctx, toasts) {
+      if (!toasts || !toasts.length) return;
+      ctx.save();
+      ctx.font = '800 12px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const t of toasts) {
+        ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+        ctx.fillStyle = t.color || '#38bdf8';
+        ctx.shadowColor = t.color || '#38bdf8';
+        ctx.shadowBlur = 8;
+        ctx.fillText(t.text, t.x, t.y);
+      }
+      ctx.restore();
+    }
+
     _drawCar(ctx, car, isAI = false) {
       const { WIDTH, HEIGHT } = CONFIG.CAR;
       const halfW = WIDTH / 2;
@@ -1543,12 +1785,15 @@
       this.hudScore = document.getElementById('hud-score');
       this.hudRoute = document.getElementById('hud-route');
 
+      this.sound = new SoundManager();
       this.levelManager = new LevelManager();
-      this.physics = new PhysicsEngine();
+      this.physics = new PhysicsEngine(this.sound);
       this.ai = new AIController();
       this.renderer = new Renderer(this.canvas, this.wrapper);
       this.input = new InputHandler((action) => this._handleAction(action));
       this.btnAI = document.getElementById('btn-ai');
+      this.btnMute = document.getElementById('btn-mute');
+      this.volumeSlider = document.getElementById('volume-slider');
 
       this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
       this.raceState = {
@@ -1575,6 +1820,11 @@
 
       this.overlayBtn.addEventListener('click', () => this._handleOverlayAction());
       this.btnAI.addEventListener('click', () => this._toggleAI());
+      this.btnMute.addEventListener('click', () => this._toggleMute());
+      this.volumeSlider.addEventListener('input', (e) => {
+        this.sound.unlock();
+        this.sound.setVolume(parseFloat(e.target.value));
+      });
       document.getElementById('btn-restart').addEventListener('click', () => this._restartLevel());
       document.getElementById('btn-pause').addEventListener('click', () => this._togglePause());
 
@@ -1616,8 +1866,16 @@
       }
     }
 
+    _toggleMute() {
+      this.sound.unlock();
+      const muted = this.sound.toggleMute();
+      this.btnMute.textContent = muted ? '🔇' : '🔊';
+    }
+
     _handleAction(action) {
-      if (action === 'restart' && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
+      if (action === 'mute') {
+        this._toggleMute();
+      } else if (action === 'restart' && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
         this._restartLevel();
       } else if (action === 'pause' && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
         this._togglePause();
@@ -1627,6 +1885,8 @@
     }
 
     _handleOverlayAction() {
+      this.sound.unlock();
+      this.sound.startMusic();
       if (this.state === 'MENU' || this.state === 'PAUSED') {
         this.state = 'PLAYING';
         this._hideOverlay();
@@ -1716,11 +1976,13 @@
         if (this.ai.enabled && this.ai.car) {
           this.physics.resolveVehicleCollision(this.physics.car, this.ai.car, level.walls);
         }
+        this.sound.updateVehicleAudio(this.physics.car, true);
         this._updateHUD();
 
         const remaining = (level.timeLimit || 60) - this.raceState.elapsed;
         if (remaining <= 0 && !this.raceState.completed) {
           this.state = 'TIME_UP';
+          this.sound.updateVehicleAudio(this.physics.car, false);
           this._showOverlay(
             `${level.name.toUpperCase()}`,
             'TIME EXPIRED',
@@ -1728,6 +1990,8 @@
             'Retry Level'
           );
         } else if (this.raceState.completed) {
+          this.sound.updateVehicleAudio(this.physics.car, false);
+          this.sound.playWin();
           const riskCount = this.raceState.routesTaken.filter((r) => r === 'RISK').length;
           const hazardHits = this.raceState.hazardHits || 0;
           const wallHits = this.raceState.wallHits || 0;
@@ -1762,6 +2026,8 @@
             );
           }
         }
+      } else {
+        this.sound.updateVehicleAudio(this.physics.car, false);
       }
 
       this.renderer.render(level, this.physics, this.raceState, this.animTime, this.ai);
