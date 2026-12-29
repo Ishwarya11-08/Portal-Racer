@@ -169,6 +169,14 @@
             { x: 990, y: 340, w: 186, h: 20 },
             { x: 24, y: 340, w: 186, h: 20 }
           ],
+          hazards: [
+            // Rotating energy barrier in the top-center straight
+            { type: 'spinner', x: 600, y: 100, length: 110, thickness: 10, speed: 1.8, phase: 0 },
+            // Moving laser gate patrolling the left corridor
+            { type: 'patrol', x1: 60, y1: 230, x2: 170, y2: 230, w: 56, h: 12, speed: 1.9, phase: 0.5 },
+            // Periodically activated obstacle zone on the bottom straight
+            { type: 'pulse', x: 400, y: 560, w: 64, h: 110, period: 3.6, activeDuration: 1.4, phase: 0 }
+          ],
           finishLine: { x: 280, y: 540, w: 18, h: 156 }
         },
         {
@@ -200,6 +208,17 @@
             { x: 400, y: 24, w: 20, h: 146 },
             { x: 24, y: 260, w: 156, h: 20 },
             { x: 24, y: 480, w: 156, h: 20 }
+          ],
+          hazards: [
+            // Dual counter-rotating energy barriers
+            { type: 'spinner', x: 460, y: 280, length: 96, thickness: 10, speed: 2.2, phase: 0 },
+            { type: 'spinner', x: 740, y: 360, length: 96, thickness: 10, speed: -2.2, phase: 1.2 },
+            // Moving laser gates
+            { type: 'patrol', x1: 580, y1: 60, x2: 580, y2: 140, w: 14, h: 54, speed: 2.3, phase: 0 },
+            { type: 'patrol', x1: 1050, y1: 250, x2: 1140, y2: 250, w: 54, h: 12, speed: 2.1, phase: 1.0 },
+            // Periodic energy zones
+            { type: 'pulse', x: 520, y: 575, w: 72, h: 95, period: 3.2, activeDuration: 1.3, phase: 0.4 },
+            { type: 'pulse', x: 220, y: 60, w: 80, h: 80, period: 3.2, activeDuration: 1.3, phase: 2.0 }
           ],
           finishLine: { x: 300, y: 540, w: 18, h: 156 }
         }
@@ -250,6 +269,8 @@
         steerInput: 0,
         portalCooldown: 0,
         boostCooldown: 0,
+        hazardCooldown: 0,
+        hazardFlash: 0,
         teleportAnim: 0,
         teleportColor: '#38bdf8'
       };
@@ -260,12 +281,14 @@
       this.particles = [];
     }
 
-    update(dt, controls, level, raceState) {
+    update(dt, controls, level, raceState, timeSec = 0) {
       const car = this.car;
       const C = CONFIG.CAR;
 
       if (car.portalCooldown > 0) car.portalCooldown = Math.max(0, car.portalCooldown - dt);
       if (car.boostCooldown > 0) car.boostCooldown = Math.max(0, car.boostCooldown - dt);
+      if (car.hazardCooldown > 0) car.hazardCooldown = Math.max(0, car.hazardCooldown - dt);
+      if (car.hazardFlash > 0) car.hazardFlash = Math.max(0, car.hazardFlash - dt);
       if (car.teleportAnim > 0) car.teleportAnim = Math.max(0, car.teleportAnim - dt);
 
       car.drifting = controls.drift;
@@ -352,6 +375,7 @@
 
       // Triggers
       this._checkBoostPads(car, level.boostPads);
+      this._checkHazards(car, level.hazards, timeSec, raceState);
       this._checkPortals(car, level.portals, raceState);
       this._checkCheckpointsAndFinish(car, level, raceState);
 
@@ -443,6 +467,84 @@
           break;
         }
       }
+    }
+
+    _checkHazards(car, hazards, timeSec, raceState) {
+      if (!hazards || car.hazardCooldown > 0) return;
+
+      const r = CONFIG.CAR.RADIUS;
+      for (const h of hazards) {
+        let hit = false;
+        let centerX = car.x;
+        let centerY = car.y;
+
+        if (h.type === 'spinner') {
+          const angle = timeSec * h.speed + (h.phase || 0);
+          const halfLen = h.length / 2;
+          const dx = Math.cos(angle) * halfLen;
+          const dy = Math.sin(angle) * halfLen;
+          const dist = this._pointToSegmentDist(car.x, car.y, h.x - dx, h.y - dy, h.x + dx, h.y + dy);
+          if (dist <= r + h.thickness / 2) {
+            hit = true;
+            centerX = h.x;
+            centerY = h.y;
+          }
+        } else if (h.type === 'patrol') {
+          const t = 0.5 + 0.5 * Math.sin(timeSec * h.speed + (h.phase || 0));
+          const rx = h.x1 + (h.x2 - h.x1) * t - h.w / 2;
+          const ry = h.y1 + (h.y2 - h.y1) * t - h.h / 2;
+          if (this._circleIntersectsRect(car.x, car.y, r, { x: rx, y: ry, w: h.w, h: h.h })) {
+            hit = true;
+            centerX = rx + h.w / 2;
+            centerY = ry + h.h / 2;
+          }
+        } else if (h.type === 'pulse') {
+          const cycle = (timeSec + (h.phase || 0)) % h.period;
+          const isActive = cycle >= h.period - h.activeDuration;
+          if (isActive && this._circleIntersectsRect(car.x, car.y, r, h)) {
+            hit = true;
+            centerX = h.x + h.w / 2;
+            centerY = h.y + h.h / 2;
+          }
+        }
+
+        if (hit) {
+          // Fair penalty: slow vehicle, gentle knockback, brief cooldown, +1.5s & score deduction
+          car.vx *= 0.35;
+          car.vy *= 0.35;
+          const awayAngle = Math.atan2(car.y - centerY, car.x - centerX);
+          car.vx += Math.cos(awayAngle) * 140;
+          car.vy += Math.sin(awayAngle) * 140;
+          car.hazardCooldown = 0.85;
+          car.hazardFlash = 0.45;
+
+          if (raceState) {
+            raceState.hazardHits = (raceState.hazardHits || 0) + 1;
+            raceState.elapsed += 1.5;
+          }
+
+          for (let i = 0; i < 14; i++) {
+            const a = (Math.PI * 2 * i) / 14;
+            this._spawnParticle(
+              car.x,
+              car.y,
+              Math.cos(a) * 160,
+              Math.sin(a) * 160,
+              '#f43f5e',
+              0.42
+            );
+          }
+          break;
+        }
+      }
+    }
+
+    _pointToSegmentDist(px, py, x1, y1, x2, y2) {
+      const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
     }
 
     _checkPortals(car, portals, raceState) {
@@ -610,6 +712,7 @@
       this._drawFinishLine(ctx, level.finishLine, timeSec);
       this._drawCheckpoints(ctx, level.checkpoints, raceState.nextCheckpoint, timeSec);
       this._drawBoostPads(ctx, level.boostPads, timeSec);
+      this._drawHazards(ctx, level.hazards, timeSec);
       this._drawPortals(ctx, level.portals, timeSec);
       this._drawWalls(ctx, level.walls, timeSec);
       this._drawDecorations(ctx, W, H, timeSec);
@@ -841,6 +944,96 @@
       }
     }
 
+    _drawHazards(ctx, hazards, timeSec) {
+      if (!hazards) return;
+      for (const h of hazards) {
+        ctx.save();
+        if (h.type === 'spinner') {
+          const angle = timeSec * h.speed + (h.phase || 0);
+          ctx.translate(h.x, h.y);
+          ctx.rotate(angle);
+
+          ctx.shadowColor = '#f43f5e';
+          ctx.shadowBlur = 12;
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = h.thickness;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-h.length / 2, 0);
+          ctx.lineTo(h.length / 2, 0);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#fff1f2';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          // Center emitter hub
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (h.type === 'patrol') {
+          const t = 0.5 + 0.5 * Math.sin(timeSec * h.speed + (h.phase || 0));
+          const cx = h.x1 + (h.x2 - h.x1) * t;
+          const cy = h.y1 + (h.y2 - h.y1) * t;
+
+          // Track guide rail
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.25)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 6]);
+          ctx.beginPath();
+          ctx.moveTo(h.x1, h.y1);
+          ctx.lineTo(h.x2, h.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Laser gate
+          ctx.shadowColor = '#f43f5e';
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = '#f43f5e';
+          ctx.fillRect(cx - h.w / 2, cy - h.h / 2, h.w, h.h);
+          ctx.fillStyle = '#ffe4e6';
+          ctx.fillRect(cx - h.w / 2 + 2, cy - h.h / 2 + 2, h.w - 4, h.h - 4);
+        } else if (h.type === 'pulse') {
+          const cycle = (timeSec + (h.phase || 0)) % h.period;
+          const activeStart = h.period - h.activeDuration;
+          const warnStart = activeStart - 0.9;
+          const isActive = cycle >= activeStart;
+          const isWarning = !isActive && cycle >= warnStart;
+
+          if (isActive) {
+            ctx.shadowColor = '#f43f5e';
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.42)';
+            ctx.strokeStyle = '#fb7185';
+          } else if (isWarning) {
+            const blink = 0.4 + 0.5 * Math.abs(Math.sin(timeSec * 16));
+            ctx.fillStyle = `rgba(251, 146, 60, ${0.15 + blink * 0.2})`;
+            ctx.strokeStyle = '#fb923c';
+          } else {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.06)';
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+          }
+
+          ctx.lineWidth = isActive || isWarning ? 2 : 1;
+          ctx.fillRect(h.x, h.y, h.w, h.h);
+          ctx.strokeRect(h.x, h.y, h.w, h.h);
+
+          if (isActive || isWarning) {
+            ctx.fillStyle = isActive ? '#ffe4e6' : '#fed7aa';
+            ctx.font = '700 9px "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(isActive ? 'HAZARD' : 'CHARGE', h.x + h.w / 2, h.y + h.h / 2);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
     _drawPortals(ctx, portals, timeSec) {
       for (const portal of portals) {
         const target = portals.find((p) => p.id === portal.targetId);
@@ -983,6 +1176,18 @@
         ctx.restore();
       }
 
+      // Hazard hit flash
+      if (car.hazardFlash > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#f43f5e';
+        ctx.globalAlpha = car.hazardFlash / 0.45;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Subtle underglow
       ctx.save();
       ctx.shadowColor = car.drifting ? '#fb923c' : '#38bdf8';
@@ -1103,7 +1308,7 @@
       this.input = new InputHandler((action) => this._handleAction(action));
 
       this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
-      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [] };
+      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [], hazardHits: 0 };
       this.lastTimestamp = 0;
       this.animTime = 0;
 
@@ -1132,7 +1337,7 @@
     _loadCurrentLevel() {
       const level = this.levelManager.getCurrentLevel();
       this.physics.resetCar(level.spawn);
-      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [] };
+      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [], hazardHits: 0 };
       this._updateHUD();
     }
 
@@ -1211,12 +1416,13 @@
       if (this.state === 'PLAYING') {
         this.raceState.elapsed += dt;
         const controls = this.input.getControls();
-        this.physics.update(dt, controls, level, this.raceState);
+        this.physics.update(dt, controls, level, this.raceState, this.animTime);
         this._updateHUD();
 
         if (this.raceState.completed) {
           const riskCount = this.raceState.routesTaken.filter((r) => r === 'RISK').length;
-          const score = Math.max(100, Math.round(2500 - this.raceState.elapsed * 40 + riskCount * 300));
+          const hits = this.raceState.hazardHits || 0;
+          const score = Math.max(100, Math.round(2500 - this.raceState.elapsed * 40 + riskCount * 300 - hits * 150));
           const routesSummary = this.raceState.routesTaken.length
             ? this.raceState.routesTaken.join(' → ')
             : 'Direct';
