@@ -116,6 +116,7 @@
         {
           name: 'Neon Circuit',
           laps: 2,
+          parTime: 32,
           tutorialHint: 'USE WASD / ARROWS TO DRIVE  •  ENTER SAFE (WIDE) OR RISK (SHORTCUT) PORTAL',
           spawn: { x: 240, y: 585, angle: 0 },
           walls: [
@@ -155,6 +156,7 @@
         {
           name: 'Twin-Gate Gauntlet',
           laps: 2,
+          parTime: 38,
           spawn: { x: 180, y: 600, angle: 0 },
           walls: [
             ...outerWalls,
@@ -201,6 +203,7 @@
         {
           name: 'Hyper-Loop Arena',
           laps: 3,
+          parTime: 54,
           spawn: { x: 210, y: 605, angle: 0 },
           walls: [
             ...outerWalls,
@@ -297,6 +300,8 @@
         portalCooldown: 0,
         boostCooldown: 0,
         hazardCooldown: 0,
+        wallPenaltyCooldown: 0,
+        skipCooldown: 0,
         hazardFlash: 0,
         teleportAnim: 0,
         teleportColor: '#38bdf8'
@@ -309,7 +314,7 @@
     }
 
     update(dt, controls, level, raceState, timeSec = 0) {
-      this.stepCarKinematics(this.car, dt, controls, level, 1);
+      this.stepCarKinematics(this.car, dt, controls, level, 1, raceState);
 
       // Triggers
       this._checkBoostPads(this.car, level.boostPads);
@@ -329,12 +334,14 @@
       }
     }
 
-    stepCarKinematics(car, dt, controls, level, maxSpeedScale = 1) {
+    stepCarKinematics(car, dt, controls, level, maxSpeedScale = 1, raceState = null) {
       const C = CONFIG.CAR;
 
       if (car.portalCooldown > 0) car.portalCooldown = Math.max(0, car.portalCooldown - dt);
       if (car.boostCooldown > 0) car.boostCooldown = Math.max(0, car.boostCooldown - dt);
       if (car.hazardCooldown > 0) car.hazardCooldown = Math.max(0, car.hazardCooldown - dt);
+      if (car.wallPenaltyCooldown > 0) car.wallPenaltyCooldown = Math.max(0, car.wallPenaltyCooldown - dt);
+      if (car.skipCooldown > 0) car.skipCooldown = Math.max(0, car.skipCooldown - dt);
       if (car.hazardFlash > 0) car.hazardFlash = Math.max(0, car.hazardFlash - dt);
       if (car.teleportAnim > 0) car.teleportAnim = Math.max(0, car.teleportAnim - dt);
 
@@ -404,7 +411,7 @@
       for (let s = 0; s < subSteps; s++) {
         car.x += car.vx * subDt;
         car.y += car.vy * subDt;
-        this._resolveWallCollisions(car, level.walls);
+        this._resolveWallCollisions(car, level.walls, raceState);
         this._clampToArena(car);
       }
 
@@ -422,7 +429,7 @@
       }
     }
 
-    _resolveWallCollisions(car, walls) {
+    _resolveWallCollisions(car, walls, raceState = null) {
       const r = CONFIG.CAR.RADIUS;
       for (const wall of walls) {
         const closestX = Math.max(wall.x, Math.min(car.x, wall.x + wall.w));
@@ -444,6 +451,11 @@
           // Reflect velocity along normal
           const dot = car.vx * nx + car.vy * ny;
           if (dot < 0) {
+            if (raceState && dot < -90 && car.wallPenaltyCooldown <= 0) {
+              raceState.score = Math.max(0, raceState.score - 25);
+              raceState.wallHits = (raceState.wallHits || 0) + 1;
+              car.wallPenaltyCooldown = 0.6;
+            }
             car.vx -= (1 + CONFIG.CAR.BOUNCE) * dot * nx;
             car.vy -= (1 + CONFIG.CAR.BOUNCE) * dot * ny;
           }
@@ -552,6 +564,7 @@
           if (raceState) {
             raceState.hazardHits = (raceState.hazardHits || 0) + 1;
             raceState.elapsed += 1.5;
+            raceState.score = Math.max(0, raceState.score - 150);
           }
 
           for (let i = 0; i < 14; i++) {
@@ -667,11 +680,17 @@
             raceState &&
             raceState.nextCheckpoint < portal.advanceCheckpointTo
           ) {
+            const bypassed = portal.advanceCheckpointTo - raceState.nextCheckpoint;
+            raceState.score += bypassed * 150;
             raceState.nextCheckpoint = portal.advanceCheckpointTo;
           }
 
-          if (raceState && portal.label) {
-            raceState.routesTaken.push(portal.label);
+          if (raceState) {
+            if (portal.label) {
+              raceState.routesTaken.push(portal.label);
+            }
+            const portalBonus = portal.label === 'RISK' ? 350 : portal.label === 'SAFE' ? 200 : 150;
+            raceState.score += portalBonus;
           }
 
           // Exit activation burst
@@ -697,12 +716,27 @@
         const cp = level.checkpoints[nextIdx];
         if (this._circleIntersectsRect(car.x, car.y, CONFIG.CAR.RADIUS, cp)) {
           raceState.nextCheckpoint += 1;
+          raceState.score += 150;
+          return;
+        }
+
+        // Penalize crossing a future checkpoint out of order (missed earlier checkpoint)
+        if (car.skipCooldown <= 0) {
+          for (let i = nextIdx + 1; i < level.checkpoints.length; i++) {
+            if (this._circleIntersectsRect(car.x, car.y, CONFIG.CAR.RADIUS, level.checkpoints[i])) {
+              raceState.score = Math.max(0, raceState.score - 40);
+              raceState.missedCheckpoints = (raceState.missedCheckpoints || 0) + 1;
+              car.skipCooldown = 1.2;
+              break;
+            }
+          }
         }
         return;
       }
 
       // All checkpoints cleared for this lap -> check finish line
       if (this._circleIntersectsRect(car.x, car.y, CONFIG.CAR.RADIUS, level.finishLine)) {
+        raceState.score += 300;
         if (raceState.lap < level.laps) {
           raceState.lap += 1;
           raceState.nextCheckpoint = 0;
@@ -751,6 +785,8 @@
         portalCooldown: 0,
         boostCooldown: 0,
         hazardCooldown: 0,
+        wallPenaltyCooldown: 0,
+        skipCooldown: 0,
         hazardFlash: 0,
         teleportAnim: 0,
         teleportColor: '#fb923c',
@@ -1501,6 +1537,7 @@
       this.hudCheckpoint = document.getElementById('hud-checkpoint');
       this.hudTime = document.getElementById('hud-time');
       this.hudSpeed = document.getElementById('hud-speed');
+      this.hudScore = document.getElementById('hud-score');
 
       this.levelManager = new LevelManager();
       this.physics = new PhysicsEngine();
@@ -1510,7 +1547,17 @@
       this.btnAI = document.getElementById('btn-ai');
 
       this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
-      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [], hazardHits: 0 };
+      this.raceState = {
+        lap: 1,
+        nextCheckpoint: 0,
+        elapsed: 0,
+        completed: false,
+        routesTaken: [],
+        hazardHits: 0,
+        wallHits: 0,
+        missedCheckpoints: 0,
+        score: 500
+      };
       this.lastTimestamp = 0;
       this.animTime = 0;
 
@@ -1541,7 +1588,17 @@
       const level = this.levelManager.getCurrentLevel();
       this.physics.resetCar(level.spawn);
       this.ai.reset(level.aiSpawn || level.spawn);
-      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [], hazardHits: 0 };
+      this.raceState = {
+        lap: 1,
+        nextCheckpoint: 0,
+        elapsed: 0,
+        completed: false,
+        routesTaken: [],
+        hazardHits: 0,
+        wallHits: 0,
+        missedCheckpoints: 0,
+        score: 500
+      };
       this._updateHUD();
     }
 
@@ -1617,6 +1674,7 @@
       this.hudCheckpoint.textContent = `${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`;
       this.hudTime.textContent = `${this.raceState.elapsed.toFixed(2)}s`;
       this.hudSpeed.textContent = `${Math.round(this.physics.car.speed)}`;
+      this.hudScore.textContent = `${Math.max(0, Math.round(this.raceState.score))}`;
     }
 
     _loop(timestamp) {
@@ -1639,18 +1697,27 @@
 
         if (this.raceState.completed) {
           const riskCount = this.raceState.routesTaken.filter((r) => r === 'RISK').length;
-          const hits = this.raceState.hazardHits || 0;
-          const score = Math.max(100, Math.round(2500 - this.raceState.elapsed * 40 + riskCount * 300 - hits * 150));
+          const hazardHits = this.raceState.hazardHits || 0;
+          const wallHits = this.raceState.wallHits || 0;
+          const missed = this.raceState.missedCheckpoints || 0;
+          const parTime = level.parTime || 35;
+          const timeDelta = parTime - this.raceState.elapsed;
+          const timeBonus = Math.round(timeDelta >= 0 ? timeDelta * 35 : timeDelta * 25);
+          const cleanRiskBonus = riskCount > 0 && hazardHits === 0 ? 400 : 0;
+          const score = Math.max(0, Math.round(this.raceState.score + timeBonus + cleanRiskBonus));
+
           const routesSummary = this.raceState.routesTaken.length
             ? this.raceState.routesTaken.join(' → ')
             : 'Direct';
+          const cleanNote = cleanRiskBonus > 0 ? '  |  Clean Risk +400' : '';
+          const summary = `Time: ${this.raceState.elapsed.toFixed(2)}s  |  Routes: ${routesSummary}  |  Hits: ${hazardHits + wallHits}  |  Skipped: ${missed}${cleanNote}`;
 
           if (this.levelManager.hasNextLevel()) {
             this.state = 'LEVEL_COMPLETE';
             this._showOverlay(
               `${level.name.toUpperCase()} CLEARED`,
               `SCORE: ${score}`,
-              `Time: ${this.raceState.elapsed.toFixed(2)}s  |  Routes: ${routesSummary}`,
+              summary,
               `Continue to Level ${this.levelManager.currentIndex + 2}`
             );
           } else {
@@ -1658,7 +1725,7 @@
             this._showOverlay(
               'CHAMPIONSHIP COMPLETE',
               `FINAL SCORE: ${score}`,
-              `Time: ${this.raceState.elapsed.toFixed(2)}s  |  Routes: ${routesSummary}`,
+              summary,
               'Play Again'
             );
           }
