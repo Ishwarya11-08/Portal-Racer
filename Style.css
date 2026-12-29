@@ -1,12 +1,14 @@
 :root {
-  --bg-deep: #070b14;
-  --bg-panel: #0f172a;
-  --border-subtle: rgba(148, 163, 184, 0.18);
+  --bg-deep: #09061a;
+  --bg-panel: #130f2d;
+  --border-subtle: rgba(167, 139, 250, 0.28);
   --text-primary: #f8fafc;
-  --text-muted: #94a3b8;
-  --accent-cyan: #38bdf8;
+  --text-muted: #c4b5fd;
+  --accent-cyan: #22d3ee;
+  --accent-magenta: #f472b6;
   --accent-orange: #fb923c;
   --accent-emerald: #34d399;
+  --accent-violet: #a78bfa;
 }
 
 * {
@@ -20,7 +22,11 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 20%, #111c36 0%, var(--bg-deep) 75%);
+  background:
+    radial-gradient(circle at 15% 18%, rgba(236, 72, 153, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 85% 22%, rgba(34, 211, 238, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 50% 85%, rgba(139, 92, 246, 0.25) 0%, transparent 55%),
+    linear-gradient(160deg, #160c36 0%, var(--bg-deep) 70%);
   color: var(--text-primary);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   user-select: none;
@@ -41,10 +47,11 @@ body {
   justify-content: space-between;
   gap: 16px;
   padding: 10px 18px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  backdrop-filter: blur(8px);
+  background: linear-gradient(90deg, rgba(24, 16, 54, 0.92), rgba(15, 23, 52, 0.92), rgba(28, 14, 52, 0.92));
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
   flex-shrink: 0;
 }
 
@@ -55,17 +62,21 @@ body {
 }
 
 .brand-dot {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-orange));
-  box-shadow: 0 0 12px var(--accent-cyan);
+  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-magenta), var(--accent-orange));
+  box-shadow: 0 0 14px var(--accent-magenta), 0 0 22px var(--accent-cyan);
 }
 
 .hud-brand h1 {
-  font-size: 1rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: 1.05rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  background: linear-gradient(90deg, #38bdf8, #e879f9, #fb923c);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .hud-stats {
@@ -80,9 +91,10 @@ body {
   align-items: baseline;
   gap: 8px;
   padding: 6px 12px;
-  background: rgba(2, 6, 23, 0.55);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.8), rgba(30, 18, 60, 0.72));
+  border: 1px solid rgba(167, 139, 250, 0.32);
+  border-radius: 10px;
+  box-shadow: inset 0 0 12px rgba(34, 211, 238, 0.08);
 }
 
 .stat-label {
@@ -94,13 +106,15 @@ body {
 
 .stat-value {
   font-size: 0.92rem;
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--accent-cyan);
+  color: #67e8f9;
+  text-shadow: 0 0 8px rgba(34, 211, 238, 0.35);
 }
 
 .stat-value.warning {
   color: #fb7185;
+  text-shadow: 0 0 10px rgba(244, 63, 94, 0.65);
 }
 
 .hud-actions {

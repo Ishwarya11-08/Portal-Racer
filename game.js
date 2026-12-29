@@ -1113,13 +1113,31 @@
       off.height = H;
       const octx = off.getContext('2d');
 
-      const bgGrad = octx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, W * 0.75);
-      bgGrad.addColorStop(0, '#0b1428');
-      bgGrad.addColorStop(1, '#04070f');
+      // Rich vibrant sci-fi nebula background
+      const bgGrad = octx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, W * 0.72);
+      bgGrad.addColorStop(0, '#1e1348');
+      bgGrad.addColorStop(0.55, '#111033');
+      bgGrad.addColorStop(1, '#080516');
       octx.fillStyle = bgGrad;
       octx.fillRect(0, 0, W, H);
 
-      octx.strokeStyle = 'rgba(56, 189, 248, 0.055)';
+      // Soft colorful ambient corner glows
+      const corners = [
+        { x: 0, y: 0, color: 'rgba(34, 211, 238, 0.16)' },
+        { x: W, y: 0, color: 'rgba(232, 121, 249, 0.16)' },
+        { x: 0, y: H, color: 'rgba(52, 211, 153, 0.14)' },
+        { x: W, y: H, color: 'rgba(251, 146, 60, 0.15)' }
+      ];
+      for (const c of corners) {
+        const cg = octx.createRadialGradient(c.x, c.y, 10, c.x, c.y, 380);
+        cg.addColorStop(0, c.color);
+        cg.addColorStop(1, 'transparent');
+        octx.fillStyle = cg;
+        octx.fillRect(0, 0, W, H);
+      }
+
+      // Luminous synthwave cyber-grid
+      octx.strokeStyle = 'rgba(139, 92, 246, 0.13)';
       octx.lineWidth = 1;
       const step = 40;
       octx.beginPath();
@@ -1230,18 +1248,18 @@
       const T = CONFIG.WALL_THICKNESS;
       const pad = T + 70;
       ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([22, 18]);
-      ctx.lineDashOffset = -timeSec * 48;
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.32)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([24, 16]);
+      ctx.lineDashOffset = -timeSec * 52;
       ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
 
-      // Inner lane guide
+      // Inner neon magenta/orange lane guide
       const innerPad = T + 115;
-      ctx.strokeStyle = 'rgba(251, 146, 60, 0.12)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([12, 24]);
-      ctx.lineDashOffset = timeSec * 36;
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.26)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([14, 22]);
+      ctx.lineDashOffset = timeSec * 40;
       ctx.strokeRect(innerPad, innerPad, W - innerPad * 2, H - innerPad * 2);
       ctx.restore();
     }
@@ -1270,21 +1288,23 @@
     }
 
     _drawWalls(ctx, walls, timeSec) {
-      const glow = 0.55 + 0.2 * Math.sin(timeSec * 3);
+      const glow = 0.72 + 0.22 * Math.sin(timeSec * 3.5);
       ctx.save();
-      for (const wall of walls) {
-        ctx.fillStyle = '#0b1222';
+      walls.forEach((wall, idx) => {
+        const isOuter = idx < 4;
+        const hueColor = isOuter ? '34, 211, 238' : '232, 121, 249';
+        ctx.fillStyle = isOuter ? '#121231' : '#1b1138';
         ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
 
-        // Fast dual-stroke neon boundary glow (avoids expensive per-wall shadowBlur)
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
-        ctx.lineWidth = 5;
+        // Fast dual-stroke neon boundary glow (cyan outer, magenta interior obstacles)
+        ctx.strokeStyle = `rgba(${hueColor}, 0.26)`;
+        ctx.lineWidth = 6;
         ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
 
-        ctx.strokeStyle = `rgba(56, 189, 248, ${glow})`;
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = `rgba(${hueColor}, ${glow})`;
+        ctx.lineWidth = 2;
         ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
-      }
+      });
       ctx.restore();
     }
 
