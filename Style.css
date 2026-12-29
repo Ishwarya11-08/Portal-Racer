@@ -122,6 +122,12 @@ body {
   border-color: var(--accent-cyan);
 }
 
+.hud-btn.active {
+  background: rgba(251, 146, 60, 0.22);
+  border-color: var(--accent-orange);
+  color: #fed7aa;
+}
+
 .arena-wrapper {
   position: relative;
   flex: 1;

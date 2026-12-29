@@ -141,6 +141,15 @@
             { x: 560, y: 24, w: 20, h: 176 },
             { x: 24, y: 350, w: 196, h: 20 }
           ],
+          aiSpawn: { x: 240, y: 635, angle: 0 },
+          aiWaypoints: [
+            { x: 640, y: 610 },
+            { x: 1090, y: 585 },
+            { x: 1090, y: 120 },
+            { x: 600, y: 105 },
+            { x: 115, y: 115 },
+            { x: 115, y: 585 }
+          ],
           finishLine: { x: 340, y: 520, w: 18, h: 176 }
         },
         {
@@ -178,6 +187,14 @@
             { type: 'patrol', x1: 60, y1: 230, x2: 170, y2: 230, w: 56, h: 12, speed: 1.9, phase: 0.5 },
             // Periodically activated obstacle zone on the bottom straight
             { type: 'pulse', x: 400, y: 560, w: 64, h: 110, period: 3.6, activeDuration: 1.35, phase: 0 }
+          ],
+          aiSpawn: { x: 180, y: 645, angle: 0 },
+          aiWaypoints: [
+            { x: 600, y: 620 },
+            { x: 1090, y: 600 },
+            { x: 1090, y: 360 },
+            { x: 115, y: 110 },
+            { x: 115, y: 590 }
           ],
           finishLine: { x: 280, y: 540, w: 18, h: 156 }
         },
@@ -221,6 +238,14 @@
             // Periodic energy zones
             { type: 'pulse', x: 520, y: 575, w: 72, h: 95, period: 3.2, activeDuration: 1.3, phase: 0.4 },
             { type: 'pulse', x: 220, y: 60, w: 80, h: 80, period: 3.2, activeDuration: 1.3, phase: 2.0 }
+          ],
+          aiSpawn: { x: 210, y: 645, angle: 0 },
+          aiWaypoints: [
+            { x: 700, y: 615 },
+            { x: 1095, y: 605 },
+            { x: 460, y: 95 },
+            { x: 105, y: 95 },
+            { x: 105, y: 605 }
           ],
           finishLine: { x: 300, y: 540, w: 18, h: 156 }
         }
@@ -284,7 +309,27 @@
     }
 
     update(dt, controls, level, raceState, timeSec = 0) {
-      const car = this.car;
+      this.stepCarKinematics(this.car, dt, controls, level, 1);
+
+      // Triggers
+      this._checkBoostPads(this.car, level.boostPads);
+      this._checkHazards(this.car, level.hazards, timeSec, raceState);
+      this._checkPortals(this.car, level.portals, raceState);
+      this._checkCheckpointsAndFinish(this.car, level, raceState);
+
+      // Update particles
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+          this.particles.splice(i, 1);
+        }
+      }
+    }
+
+    stepCarKinematics(car, dt, controls, level, maxSpeedScale = 1) {
       const C = CONFIG.CAR;
 
       if (car.portalCooldown > 0) car.portalCooldown = Math.max(0, car.portalCooldown - dt);
@@ -293,9 +338,9 @@
       if (car.hazardFlash > 0) car.hazardFlash = Math.max(0, car.hazardFlash - dt);
       if (car.teleportAnim > 0) car.teleportAnim = Math.max(0, car.teleportAnim - dt);
 
-      car.drifting = controls.drift;
-      car.accelerating = controls.accelerate;
-      car.braking = controls.reverse;
+      car.drifting = Boolean(controls.drift);
+      car.accelerating = Boolean(controls.accelerate);
+      car.braking = Boolean(controls.reverse);
       car.steerInput = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
 
       // Forward & reverse thrust
@@ -343,7 +388,8 @@
       car.vy *= Math.pow(friction, dt * 60);
 
       const newSpeed = Math.hypot(car.vx, car.vy);
-      const maxSpd = controls.reverse && forwardDot < 0 ? C.MAX_REVERSE : C.MAX_SPEED;
+      const maxSpd =
+        (controls.reverse && forwardDot < 0 ? C.MAX_REVERSE : C.MAX_SPEED) * maxSpeedScale;
       if (newSpeed > maxSpd) {
         const scale = maxSpd / newSpeed;
         car.vx *= scale;
@@ -370,26 +416,9 @@
           car.y - ny * 19 + ry * sideOffset,
           -nx * (55 + Math.random() * 35) + (Math.random() - 0.5) * 24,
           -ny * (55 + Math.random() * 35) + (Math.random() - 0.5) * 24,
-          car.drifting ? '#fb923c' : '#38bdf8',
+          car.isAI ? '#fb923c' : car.drifting ? '#fb923c' : '#38bdf8',
           0.38
         );
-      }
-
-      // Triggers
-      this._checkBoostPads(car, level.boostPads);
-      this._checkHazards(car, level.hazards, timeSec, raceState);
-      this._checkPortals(car, level.portals, raceState);
-      this._checkCheckpointsAndFinish(car, level, raceState);
-
-      // Update particles
-      for (let i = this.particles.length - 1; i >= 0; i--) {
-        const p = this.particles[i];
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.life -= dt;
-        if (p.life <= 0) {
-          this.particles.splice(i, 1);
-        }
       }
     }
 
@@ -657,6 +686,120 @@
   }
 
   /* =========================================================================
+   * 4B. AI OPPONENT CONTROLLER
+   * ========================================================================= */
+  class AIController {
+    constructor() {
+      this.enabled = false;
+      this.waypointIndex = 0;
+      this.car = null;
+    }
+
+    reset(spawn) {
+      this.waypointIndex = 0;
+      this.car = {
+        x: spawn.x,
+        y: spawn.y,
+        vx: 0,
+        vy: 0,
+        angle: spawn.angle,
+        speed: 0,
+        drifting: false,
+        accelerating: false,
+        braking: false,
+        steerInput: 0,
+        portalCooldown: 0,
+        boostCooldown: 0,
+        hazardCooldown: 0,
+        hazardFlash: 0,
+        teleportAnim: 0,
+        teleportColor: '#fb923c',
+        isAI: true
+      };
+    }
+
+    update(dt, level, physics, timeSec) {
+      if (!this.enabled || !this.car || !level.aiWaypoints || !level.aiWaypoints.length) return;
+
+      const waypoints = level.aiWaypoints;
+      const target = waypoints[this.waypointIndex];
+      const dist = Math.hypot(target.x - this.car.x, target.y - this.car.y);
+
+      if (dist < 42) {
+        this.waypointIndex = (this.waypointIndex + 1) % waypoints.length;
+      }
+
+      const nextTarget = waypoints[this.waypointIndex];
+      const desiredAngle = Math.atan2(nextTarget.y - this.car.y, nextTarget.x - this.car.x);
+      let angleDiff = Math.atan2(Math.sin(desiredAngle - this.car.angle), Math.cos(desiredAngle - this.car.angle));
+
+      // Obstacle & active hazard feeler avoidance
+      const feelerDist = 42;
+      const leftBlocked = this._isPointBlocked(
+        this.car.x + Math.cos(this.car.angle - 0.45) * feelerDist,
+        this.car.y + Math.sin(this.car.angle - 0.45) * feelerDist,
+        level
+      );
+      const rightBlocked = this._isPointBlocked(
+        this.car.x + Math.cos(this.car.angle + 0.45) * feelerDist,
+        this.car.y + Math.sin(this.car.angle + 0.45) * feelerDist,
+        level
+      );
+
+      if (leftBlocked && !rightBlocked) angleDiff += 0.55;
+      else if (rightBlocked && !leftBlocked) angleDiff -= 0.55;
+
+      // Speed variation so the AI provides fair, dynamic racing pressure
+      const paceScale = (0.78 + 0.14 * Math.sin(timeSec * 1.1)) * (Math.abs(angleDiff) > 0.75 ? 0.78 : 1);
+
+      const controls = {
+        accelerate: true,
+        reverse: false,
+        left: angleDiff < -0.08,
+        right: angleDiff > 0.08,
+        drift: Math.abs(angleDiff) > 1.15
+      };
+
+      const prevCooldown = this.car.portalCooldown;
+      physics.stepCarKinematics(this.car, dt, controls, level, paceScale);
+      physics._checkBoostPads(this.car, level.boostPads);
+      physics._checkPortals(this.car, level.portals, null);
+
+      // Snap waypoint to post-portal destination if AI just warped
+      if (prevCooldown === 0 && this.car.portalCooldown > 0) {
+        let bestIdx = this.waypointIndex;
+        let bestDist = Infinity;
+        waypoints.forEach((wp, idx) => {
+          const d = Math.hypot(wp.x - this.car.x, wp.y - this.car.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        });
+        this.waypointIndex = (bestIdx + 1) % waypoints.length;
+      }
+    }
+
+    _isPointBlocked(px, py, level) {
+      const margin = CONFIG.WALL_THICKNESS + 10;
+      if (
+        px < margin ||
+        px > CONFIG.ARENA_WIDTH - margin ||
+        py < margin ||
+        py > CONFIG.ARENA_HEIGHT - margin
+      ) {
+        return true;
+      }
+      for (const w of level.walls) {
+        if (px >= w.x - 10 && px <= w.x + w.w + 10 && py >= w.y - 10 && py <= w.y + w.h + 10) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
+  /* =========================================================================
    * 5. RENDERER
    * ========================================================================= */
   class Renderer {
@@ -696,7 +839,7 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    render(level, physics, raceState, timeSec) {
+    render(level, physics, raceState, timeSec, aiController = null) {
       const ctx = this.ctx;
       const W = CONFIG.ARENA_WIDTH;
       const H = CONFIG.ARENA_HEIGHT;
@@ -719,7 +862,10 @@
       this._drawWalls(ctx, level.walls, timeSec);
       this._drawDecorations(ctx, W, H, timeSec);
       this._drawParticles(ctx, physics.particles);
-      this._drawCar(ctx, physics.car);
+      if (aiController && aiController.enabled && aiController.car) {
+        this._drawCar(ctx, aiController.car, true);
+      }
+      this._drawCar(ctx, physics.car, false);
 
       if (level.tutorialHint) {
         let text = level.tutorialHint;
@@ -1153,14 +1299,25 @@
       ctx.globalAlpha = 1;
     }
 
-    _drawCar(ctx, car) {
+    _drawCar(ctx, car, isAI = false) {
       const { WIDTH, HEIGHT } = CONFIG.CAR;
       const halfW = WIDTH / 2;
       const halfH = HEIGHT / 2;
       const wheelAngle = (car.steerInput || 0) * 0.35;
+      const bodyColor = isAI ? '#f97316' : '#0ea5e9';
+      const trimColor = isAI ? '#fed7aa' : '#bae6fd';
+      const glowColor = isAI ? '#fb923c' : car.drifting ? '#fb923c' : '#38bdf8';
 
       ctx.save();
       ctx.translate(car.x, car.y);
+      if (isAI) {
+        ctx.save();
+        ctx.fillStyle = '#fed7aa';
+        ctx.font = '800 9px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('AI', 0, -halfH - 10);
+        ctx.restore();
+      }
       ctx.rotate(car.angle);
 
       // Brief teleportation transition animation
@@ -1192,7 +1349,7 @@
 
       // Subtle underglow
       ctx.save();
-      ctx.shadowColor = car.drifting ? '#fb923c' : '#38bdf8';
+      ctx.shadowColor = glowColor;
       ctx.shadowBlur = 14;
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.fillRect(-halfW + 2, -halfH + 3, WIDTH - 2, HEIGHT - 6);
@@ -1233,7 +1390,7 @@
       }
 
       // Main futuristic tapered chassis
-      ctx.fillStyle = '#0ea5e9';
+      ctx.fillStyle = bodyColor;
       ctx.beginPath();
       ctx.moveTo(halfW + 2, 0); // Sharp nosecone
       ctx.lineTo(halfW - 6, -halfH + 1);
@@ -1246,7 +1403,7 @@
       ctx.fill();
 
       // Aero trim stripe
-      ctx.strokeStyle = '#bae6fd';
+      ctx.strokeStyle = trimColor;
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
@@ -1306,8 +1463,10 @@
 
       this.levelManager = new LevelManager();
       this.physics = new PhysicsEngine();
+      this.ai = new AIController();
       this.renderer = new Renderer(this.canvas, this.wrapper);
       this.input = new InputHandler((action) => this._handleAction(action));
+      this.btnAI = document.getElementById('btn-ai');
 
       this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
       this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [], hazardHits: 0 };
@@ -1323,6 +1482,7 @@
       this._loadCurrentLevel();
 
       this.overlayBtn.addEventListener('click', () => this._handleOverlayAction());
+      this.btnAI.addEventListener('click', () => this._toggleAI());
       document.getElementById('btn-restart').addEventListener('click', () => this._restartLevel());
       document.getElementById('btn-pause').addEventListener('click', () => this._togglePause());
 
@@ -1339,8 +1499,19 @@
     _loadCurrentLevel() {
       const level = this.levelManager.getCurrentLevel();
       this.physics.resetCar(level.spawn);
+      this.ai.reset(level.aiSpawn || level.spawn);
       this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [], hazardHits: 0 };
       this._updateHUD();
+    }
+
+    _toggleAI() {
+      this.ai.enabled = !this.ai.enabled;
+      this.btnAI.textContent = this.ai.enabled ? 'AI Rival: ON' : 'AI Rival: OFF';
+      this.btnAI.classList.toggle('active', this.ai.enabled);
+      if (this.ai.enabled) {
+        const level = this.levelManager.getCurrentLevel();
+        this.ai.reset(level.aiSpawn || level.spawn);
+      }
     }
 
     _handleAction(action) {
@@ -1419,6 +1590,7 @@
         this.raceState.elapsed += dt;
         const controls = this.input.getControls();
         this.physics.update(dt, controls, level, this.raceState, this.animTime);
+        this.ai.update(dt, level, this.physics, this.animTime);
         this._updateHUD();
 
         if (this.raceState.completed) {
@@ -1435,7 +1607,7 @@
               `${level.name.toUpperCase()} CLEARED`,
               `SCORE: ${score}`,
               `Time: ${this.raceState.elapsed.toFixed(2)}s  |  Routes: ${routesSummary}`,
-              'Continue to Level 2'
+              `Continue to Level ${this.levelManager.currentIndex + 2}`
             );
           } else {
             this.state = 'VICTORY';
@@ -1449,7 +1621,7 @@
         }
       }
 
-      this.renderer.render(level, this.physics, this.raceState, this.animTime);
+      this.renderer.render(level, this.physics, this.raceState, this.animTime, this.ai);
       requestAnimationFrame(this._loop);
     }
   }
