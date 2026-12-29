@@ -53,6 +53,7 @@
     init() {
       window.addEventListener('keydown', this._handleKeyDown);
       window.addEventListener('keyup', this._handleKeyUp);
+      window.addEventListener('blur', () => this.keys.clear());
     }
 
     destroy() {
@@ -335,6 +336,7 @@
 
       // Collisions & triggers
       this._resolveWallCollisions(car, level.walls);
+      this._clampToArena(car);
       this._checkBoostPads(car, level.boostPads);
       this._checkPortals(car, level.portals);
       this._checkCheckpointsAndFinish(car, level, raceState);
@@ -377,6 +379,28 @@
             car.vy -= (1 + CONFIG.CAR.BOUNCE) * dot * ny;
           }
         }
+      }
+    }
+
+    _clampToArena(car) {
+      const margin = CONFIG.WALL_THICKNESS + CONFIG.CAR.RADIUS;
+      const maxX = CONFIG.ARENA_WIDTH - margin;
+      const maxY = CONFIG.ARENA_HEIGHT - margin;
+
+      if (car.x < margin) {
+        car.x = margin;
+        if (car.vx < 0) car.vx *= -CONFIG.CAR.BOUNCE;
+      } else if (car.x > maxX) {
+        car.x = maxX;
+        if (car.vx > 0) car.vx *= -CONFIG.CAR.BOUNCE;
+      }
+
+      if (car.y < margin) {
+        car.y = margin;
+        if (car.vy < 0) car.vy *= -CONFIG.CAR.BOUNCE;
+      } else if (car.y > maxY) {
+        car.y = maxY;
+        if (car.vy > 0) car.vy *= -CONFIG.CAR.BOUNCE;
       }
     }
 
