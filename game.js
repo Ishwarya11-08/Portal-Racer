@@ -237,6 +237,9 @@
         angle: spawn.angle,
         speed: 0,
         drifting: false,
+        accelerating: false,
+        braking: false,
+        steerInput: 0,
         portalCooldown: 0,
         boostCooldown: 0
       };
@@ -255,6 +258,9 @@
       if (car.boostCooldown > 0) car.boostCooldown = Math.max(0, car.boostCooldown - dt);
 
       car.drifting = controls.drift;
+      car.accelerating = controls.accelerate;
+      car.braking = controls.reverse;
+      car.steerInput = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
 
       // Forward & reverse thrust
       const cos = Math.cos(car.angle);
@@ -314,15 +320,16 @@
       car.x += car.vx * dt;
       car.y += car.vy * dt;
 
-      // Exhaust / drift particles
-      if (controls.accelerate && Math.random() < 0.55) {
+      // Exhaust / drift particles from dual rear thrusters
+      if (controls.accelerate && Math.random() < 0.75) {
+        const sideOffset = (Math.random() < 0.5 ? -1 : 1) * 5;
         this._spawnParticle(
-          car.x - nx * 18,
-          car.y - ny * 18,
-          -nx * 40 + (Math.random() - 0.5) * 30,
-          -ny * 40 + (Math.random() - 0.5) * 30,
+          car.x - nx * 19 + rx * sideOffset,
+          car.y - ny * 19 + ry * sideOffset,
+          -nx * (55 + Math.random() * 35) + (Math.random() - 0.5) * 24,
+          -ny * (55 + Math.random() * 35) + (Math.random() - 0.5) * 24,
           car.drifting ? '#fb923c' : '#38bdf8',
-          0.35
+          0.38
         );
       }
 
@@ -765,34 +772,104 @@
 
     _drawCar(ctx, car) {
       const { WIDTH, HEIGHT } = CONFIG.CAR;
+      const halfW = WIDTH / 2;
+      const halfH = HEIGHT / 2;
+      const wheelAngle = (car.steerInput || 0) * 0.35;
+
       ctx.save();
       ctx.translate(car.x, car.y);
       ctx.rotate(car.angle);
 
-      // Shadow
+      // Subtle underglow
+      ctx.save();
+      ctx.shadowColor = car.drifting ? '#fb923c' : '#38bdf8';
+      ctx.shadowBlur = 14;
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.fillRect(-WIDTH / 2 + 2, -HEIGHT / 2 + 4, WIDTH, HEIGHT);
+      ctx.fillRect(-halfW + 2, -halfH + 3, WIDTH - 2, HEIGHT - 6);
+      ctx.restore();
 
-      // Chassis
-      ctx.fillStyle = '#38bdf8';
+      // Headlight beams (clear forward-facing indicator)
+      const beamGrad = ctx.createLinearGradient(halfW, 0, halfW + 52, 0);
+      beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+      beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = beamGrad;
       ctx.beginPath();
-      ctx.roundRect(-WIDTH / 2, -HEIGHT / 2, WIDTH, HEIGHT, 5);
+      ctx.moveTo(halfW - 2, -halfH + 3);
+      ctx.lineTo(halfW + 52, -halfH - 8);
+      ctx.lineTo(halfW + 52, halfH + 8);
+      ctx.lineTo(halfW - 2, halfH - 3);
+      ctx.closePath();
       ctx.fill();
 
-      // Cockpit
+      // Rear wheels
       ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1;
+      ctx.fillRect(-halfW + 3, -halfH - 3, 9, 4);
+      ctx.strokeRect(-halfW + 3, -halfH - 3, 9, 4);
+      ctx.fillRect(-halfW + 3, halfH - 1, 9, 4);
+      ctx.strokeRect(-halfW + 3, halfH - 1, 9, 4);
+
+      // Front pivoting wheels
+      for (const wy of [-halfH - 1, halfH + 1]) {
+        ctx.save();
+        ctx.translate(halfW - 8, wy);
+        ctx.rotate(wheelAngle);
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#64748b';
+        ctx.fillRect(-4.5, -2, 9, 4);
+        ctx.strokeRect(-4.5, -2, 9, 4);
+        ctx.restore();
+      }
+
+      // Main futuristic tapered chassis
+      ctx.fillStyle = '#0ea5e9';
       ctx.beginPath();
-      ctx.roundRect(-4, -HEIGHT / 2 + 3, 14, HEIGHT - 6, 3);
+      ctx.moveTo(halfW + 2, 0); // Sharp nosecone
+      ctx.lineTo(halfW - 6, -halfH + 1);
+      ctx.lineTo(-halfW + 2, -halfH);
+      ctx.lineTo(-halfW, -halfH + 4);
+      ctx.lineTo(-halfW, halfH - 4);
+      ctx.lineTo(-halfW + 2, halfH);
+      ctx.lineTo(halfW - 6, halfH - 1);
+      ctx.closePath();
+      ctx.fill();
+
+      // Aero trim stripe
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Cockpit canopy
+      ctx.fillStyle = '#09111e';
+      ctx.beginPath();
+      ctx.moveTo(halfW - 7, 0);
+      ctx.lineTo(2, -halfH + 4);
+      ctx.lineTo(-8, -halfH + 4);
+      ctx.lineTo(-8, halfH - 4);
+      ctx.lineTo(2, halfH - 4);
+      ctx.closePath();
       ctx.fill();
 
       // Headlights
       ctx.fillStyle = '#fef08a';
-      ctx.fillRect(WIDTH / 2 - 3, -HEIGHT / 2 + 2, 3, 4);
-      ctx.fillRect(WIDTH / 2 - 3, HEIGHT / 2 - 6, 3, 4);
+      ctx.fillRect(halfW - 4, -halfH + 3, 4, 3);
+      ctx.fillRect(halfW - 4, halfH - 6, 4, 3);
 
-      // Tail / brake accent
-      ctx.fillStyle = '#fb7185';
-      ctx.fillRect(-WIDTH / 2, -HEIGHT / 2 + 3, 2, HEIGHT - 6);
+      // Engine thruster glow & brake lights
+      if (car.accelerating) {
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(-halfW - 3, -5, 4, 3);
+        ctx.fillRect(-halfW - 3, 2, 4, 3);
+      }
+
+      ctx.shadowBlur = car.braking ? 10 : 0;
+      ctx.shadowColor = '#fb7185';
+      ctx.fillStyle = car.braking ? '#ff2a55' : '#be123c';
+      ctx.fillRect(-halfW, -halfH + 3, 2.5, 4);
+      ctx.fillRect(-halfW, halfH - 7, 2.5, 4);
 
       ctx.restore();
     }
