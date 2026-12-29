@@ -423,60 +423,6 @@
             { x: 115, y: 590 }
           ],
           finishLine: { x: 280, y: 540, w: 18, h: 156 }
-        },
-        {
-          name: 'Hyper-Loop Arena',
-          laps: 3,
-          parTime: 54,
-          timeLimit: 100,
-          maxDamage: 6,
-          spawn: { x: 210, y: 605, angle: 0 },
-          walls: [
-            ...outerWalls,
-            { x: 180, y: 170, w: 220, h: 200 },
-            { x: 180, y: 440, w: 220, h: 100 },
-            { x: 520, y: 170, w: 160, h: 370 },
-            { x: 800, y: 170, w: 220, h: 160 },
-            { x: 800, y: 400, w: 220, h: 140 }
-          ],
-          portals: [
-            { id: 'D1', x: 1095, y: 605, radius: 26, targetId: 'D2', color: '#34d399', label: 'SAFE', hint: 'OUTER LOOP', exitAngle: Math.PI },
-            { id: 'D2', x: 460, y: 95, radius: 26, targetId: 'D1', color: '#f472b6', label: 'SAFE', exitAngle: Math.PI },
-            { id: 'E1', x: 740, y: 605, radius: 26, targetId: 'E2', color: '#38bdf8', label: 'RISK', hint: 'SLALOM CUT', advanceCheckpointTo: 2, exitAngle: Math.PI / 2 },
-            { id: 'E2', x: 105, y: 95, radius: 26, targetId: 'E1', color: '#fb923c', label: 'RISK', exitAngle: Math.PI / 2 }
-          ],
-          boostPads: [
-            { x: 430, y: 608, w: 80, h: 34, angle: 0 },
-            { x: 850, y: 78, w: 80, h: 34, angle: Math.PI },
-            { x: 82, y: 340, w: 34, h: 80, angle: Math.PI / 2 }
-          ],
-          checkpoints: [
-            { x: 680, y: 540, w: 20, h: 156 },
-            { x: 960, y: 24, w: 20, h: 146 },
-            { x: 400, y: 24, w: 20, h: 146 },
-            { x: 24, y: 260, w: 156, h: 20 },
-            { x: 24, y: 480, w: 156, h: 20 }
-          ],
-          hazards: [
-            // Dual counter-rotating energy barriers
-            { type: 'spinner', x: 460, y: 280, length: 96, thickness: 10, speed: 2.2, phase: 0 },
-            { type: 'spinner', x: 740, y: 360, length: 96, thickness: 10, speed: -2.2, phase: 1.2 },
-            // Moving laser gates
-            { type: 'patrol', x1: 580, y1: 60, x2: 580, y2: 140, w: 14, h: 54, speed: 2.3, phase: 0 },
-            { type: 'patrol', x1: 1050, y1: 250, x2: 1140, y2: 250, w: 54, h: 12, speed: 2.1, phase: 1.0 },
-            // Periodic energy zones
-            { type: 'pulse', x: 520, y: 575, w: 72, h: 95, period: 3.2, activeDuration: 1.3, phase: 0.4 },
-            { type: 'pulse', x: 220, y: 60, w: 80, h: 80, period: 3.2, activeDuration: 1.3, phase: 2.0 }
-          ],
-          aiSpawn: { x: 210, y: 645, angle: 0 },
-          aiWaypoints: [
-            { x: 700, y: 615 },
-            { x: 1095, y: 605 },
-            { x: 460, y: 95 },
-            { x: 105, y: 95 },
-            { x: 105, y: 605 }
-          ],
-          finishLine: { x: 300, y: 540, w: 18, h: 156 }
         }
       ];
     }

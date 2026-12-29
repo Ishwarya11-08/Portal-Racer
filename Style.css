@@ -257,11 +257,6 @@ body {
   color: #fb923c;
 }
 
-.level-badge.master {
-  background: rgba(244, 63, 94, 0.2);
-  color: #fb7185;
-}
-
 .menu-stack {
   display: flex;
   flex-direction: column;
