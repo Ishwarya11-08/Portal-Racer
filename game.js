@@ -154,9 +154,9 @@
             { x: 510, y: 330, w: 180, h: 60 }
           ],
           portals: [
-            { id: 'B1', x: 600, y: 600, radius: 26, targetId: 'B2', color: '#22d3ee', label: 'RISK', hint: 'MID-CUT' },
+            { id: 'B1', x: 600, y: 600, radius: 26, targetId: 'B2', color: '#22d3ee', label: 'RISK', hint: 'MID-CUT • TIMED', advanceCheckpointTo: 1 },
             { id: 'B2', x: 600, y: 110, radius: 26, targetId: 'B1', color: '#e879f9', label: 'RISK' },
-            { id: 'C1', x: 1090, y: 360, radius: 26, targetId: 'C2', color: '#facc15', label: 'SAFE', hint: 'OUTER WARP' },
+            { id: 'C1', x: 1090, y: 360, radius: 26, targetId: 'C2', color: '#facc15', label: 'SAFE', hint: 'OUTER • CLEAR' },
             { id: 'C2', x: 115, y: 110, radius: 26, targetId: 'C1', color: '#a78bfa', label: 'SAFE' }
           ],
           boostPads: [
@@ -170,12 +170,14 @@
             { x: 24, y: 340, w: 186, h: 20 }
           ],
           hazards: [
-            // Rotating energy barrier in the top-center straight
-            { type: 'spinner', x: 600, y: 100, length: 110, thickness: 10, speed: 1.8, phase: 0 },
+            // Rotating energy barrier near the RISK exit (B2)
+            { type: 'spinner', x: 600, y: 100, length: 92, thickness: 10, speed: 1.75, phase: 0 },
+            // Moving laser gate guarding the RISK entrance (B1) approach
+            { type: 'patrol', x1: 545, y1: 560, x2: 545, y2: 655, w: 12, h: 48, speed: 2.0, phase: 0.2 },
             // Moving laser gate patrolling the left corridor
             { type: 'patrol', x1: 60, y1: 230, x2: 170, y2: 230, w: 56, h: 12, speed: 1.9, phase: 0.5 },
             // Periodically activated obstacle zone on the bottom straight
-            { type: 'pulse', x: 400, y: 560, w: 64, h: 110, period: 3.6, activeDuration: 1.4, phase: 0 }
+            { type: 'pulse', x: 400, y: 560, w: 64, h: 110, period: 3.6, activeDuration: 1.35, phase: 0 }
           ],
           finishLine: { x: 280, y: 540, w: 18, h: 156 }
         },
@@ -192,10 +194,10 @@
             { x: 800, y: 400, w: 220, h: 140 }
           ],
           portals: [
-            { id: 'D1', x: 1095, y: 605, radius: 26, targetId: 'D2', color: '#34d399' },
-            { id: 'D2', x: 460, y: 95, radius: 26, targetId: 'D1', color: '#f472b6' },
-            { id: 'E1', x: 740, y: 605, radius: 26, targetId: 'E2', color: '#38bdf8' },
-            { id: 'E2', x: 105, y: 95, radius: 26, targetId: 'E1', color: '#fb923c' }
+            { id: 'D1', x: 1095, y: 605, radius: 26, targetId: 'D2', color: '#34d399', label: 'SAFE', hint: 'OUTER LOOP' },
+            { id: 'D2', x: 460, y: 95, radius: 26, targetId: 'D1', color: '#f472b6', label: 'SAFE' },
+            { id: 'E1', x: 740, y: 605, radius: 26, targetId: 'E2', color: '#38bdf8', label: 'RISK', hint: 'SLALOM CUT', advanceCheckpointTo: 2 },
+            { id: 'E2', x: 105, y: 95, radius: 26, targetId: 'E1', color: '#fb923c', label: 'RISK' }
           ],
           boostPads: [
             { x: 430, y: 608, w: 80, h: 34, angle: 0 },
