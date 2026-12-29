@@ -116,6 +116,7 @@
         {
           name: 'Neon Circuit',
           laps: 2,
+          tutorialHint: 'USE WASD / ARROWS TO DRIVE  •  ENTER SAFE (WIDE) OR RISK (SHORTCUT) PORTAL',
           spawn: { x: 240, y: 585, angle: 0 },
           walls: [
             ...outerWalls,
@@ -610,6 +611,25 @@
       this._drawDecorations(ctx, W, H, timeSec);
       this._drawParticles(ctx, physics.particles);
       this._drawCar(ctx, physics.car);
+
+      if (level.tutorialHint) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+        ctx.lineWidth = 1;
+        const text = level.tutorialHint;
+        ctx.font = '700 11px "Segoe UI", sans-serif';
+        const w = ctx.measureText(text).width + 24;
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - w / 2, H - 56, w, 24, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, W / 2, H - 44);
+        ctx.restore();
+      }
     }
 
     _drawGrid(ctx, W, H, timeSec) {
