@@ -46,19 +46,30 @@
     constructor(onAction) {
       this.keys = new Set();
       this.onAction = onAction;
+      this._initialized = false;
       this._handleKeyDown = this._handleKeyDown.bind(this);
       this._handleKeyUp = this._handleKeyUp.bind(this);
+      this._handleBlur = () => this.keys.clear();
     }
 
     init() {
+      if (this._initialized) return;
+      this._initialized = true;
       window.addEventListener('keydown', this._handleKeyDown);
       window.addEventListener('keyup', this._handleKeyUp);
-      window.addEventListener('blur', () => this.keys.clear());
+      window.addEventListener('blur', this._handleBlur);
     }
 
     destroy() {
+      if (!this._initialized) return;
+      this._initialized = false;
       window.removeEventListener('keydown', this._handleKeyDown);
       window.removeEventListener('keyup', this._handleKeyUp);
+      window.removeEventListener('blur', this._handleBlur);
+    }
+
+    clear() {
+      this.keys.clear();
     }
 
     _handleKeyDown(e) {
@@ -1154,7 +1165,7 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    render(level, physics, raceState, timeSec, aiController = null) {
+    render(level, physics, raceState, timeSec, aiController = null, hazardTime = timeSec) {
       const ctx = this.ctx;
       const W = CONFIG.ARENA_WIDTH;
       const H = CONFIG.ARENA_HEIGHT;
@@ -1172,7 +1183,7 @@
       this._drawFinishLine(ctx, level.finishLine, timeSec);
       this._drawCheckpoints(ctx, level.checkpoints, raceState.nextCheckpoint, timeSec);
       this._drawBoostPads(ctx, level.boostPads, timeSec);
-      this._drawHazards(ctx, level.hazards, timeSec);
+      this._drawHazards(ctx, level.hazards, hazardTime);
       this._drawPortals(ctx, level.portals, timeSec);
       this._drawWalls(ctx, level.walls, timeSec);
       this._drawDecorations(ctx, W, H, timeSec);
@@ -1833,11 +1844,16 @@
       };
       this.lastTimestamp = 0;
       this.animTime = 0;
+      this.hazardTime = 0;
+      this.activeMenuView = 'main';
+      this._initialized = false;
 
       this._loop = this._loop.bind(this);
     }
 
     init() {
+      if (this._initialized) return;
+      this._initialized = true;
       this.renderer.init();
       this.input.init();
       this._loadCurrentLevel();
@@ -1902,6 +1918,7 @@
     }
 
     _showMenuView(viewName) {
+      this.activeMenuView = viewName;
       Object.entries(this.menuViews).forEach(([key, el]) => {
         el.classList.toggle('hidden', key !== viewName);
       });
@@ -1917,8 +1934,10 @@
 
     _loadCurrentLevel() {
       const level = this.levelManager.getCurrentLevel();
+      this.input.clear();
       this.physics.resetCar(level.spawn);
       this.ai.reset(level.aiSpawn || level.spawn);
+      this.hazardTime = 0;
       this.raceState = {
         lap: 1,
         nextCheckpoint: 0,
@@ -1953,11 +1972,18 @@
     _handleAction(action) {
       if (action === 'mute') {
         this._toggleMute();
-      } else if (action === 'restart' && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
+      } else if (
+        action === 'restart' &&
+        ['PLAYING', 'PAUSED', 'FAILED', 'GAME_OVER'].includes(this.state)
+      ) {
         this._restartLevel();
       } else if (action === 'pause' && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
         this._togglePause();
-      } else if (action === 'confirm' && this.state !== 'PLAYING') {
+      } else if (
+        action === 'confirm' &&
+        this.state !== 'PLAYING' &&
+        (this.activeMenuView === 'main' || this.activeMenuView === 'status')
+      ) {
         this._handleOverlayAction();
       }
     }
@@ -2071,9 +2097,10 @@
 
       if (this.state === 'PLAYING') {
         this.raceState.elapsed += dt;
+        this.hazardTime += dt;
         const controls = this.input.getControls();
-        this.physics.update(dt, controls, level, this.raceState, this.animTime);
-        this.ai.update(dt, level, this.physics, this.animTime);
+        this.physics.update(dt, controls, level, this.raceState, this.hazardTime);
+        this.ai.update(dt, level, this.physics, this.hazardTime);
         if (this.ai.enabled && this.ai.car) {
           this.physics.resolveVehicleCollision(this.physics.car, this.ai.car, level.walls);
         }
@@ -2168,7 +2195,7 @@
         this.sound.updateVehicleAudio(this.physics.car, false);
       }
 
-      this.renderer.render(level, this.physics, this.raceState, this.animTime, this.ai);
+      this.renderer.render(level, this.physics, this.raceState, this.animTime, this.ai, this.hazardTime);
       requestAnimationFrame(this._loop);
     }
   }
