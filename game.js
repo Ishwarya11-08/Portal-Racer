@@ -578,6 +578,46 @@
       return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
     }
 
+    resolveVehicleCollision(carA, carB, walls) {
+      if (!carA || !carB) return;
+      const minDist = CONFIG.CAR.RADIUS * 2;
+      const dx = carB.x - carA.x;
+      const dy = carB.y - carA.y;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq >= minDist * minDist) return;
+
+      const dist = Math.sqrt(distSq) || 0.001;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = (minDist - dist) * 0.5;
+
+      // Separate both vehicles symmetrically to prevent sprite overlap
+      carA.x -= nx * overlap;
+      carA.y -= ny * overlap;
+      carB.x += nx * overlap;
+      carB.y += ny * overlap;
+
+      // Exchange gentle elastic impulse along collision normal
+      const rvx = carB.vx - carA.vx;
+      const rvy = carB.vy - carA.vy;
+      const velAlongNormal = rvx * nx + rvy * ny;
+      if (velAlongNormal < 0) {
+        const restitution = 0.45;
+        const impulse = (-(1 + restitution) * velAlongNormal) * 0.5;
+        carA.vx -= impulse * nx;
+        carA.vy -= impulse * ny;
+        carB.vx += impulse * nx;
+        carB.vy += impulse * ny;
+      }
+
+      // Re-clamp against walls so separation never pushes a car into a wall
+      this._resolveWallCollisions(carA, walls);
+      this._clampToArena(carA);
+      this._resolveWallCollisions(carB, walls);
+      this._clampToArena(carB);
+    }
+
     _checkPortals(car, portals, raceState) {
       if (car.portalCooldown > 0) return;
 
@@ -763,6 +803,7 @@
       const prevCooldown = this.car.portalCooldown;
       physics.stepCarKinematics(this.car, dt, controls, level, paceScale);
       physics._checkBoostPads(this.car, level.boostPads);
+      physics._checkHazards(this.car, level.hazards, timeSec, null);
       physics._checkPortals(this.car, level.portals, null);
 
       // Snap waypoint to post-portal destination if AI just warped
@@ -1591,6 +1632,9 @@
         const controls = this.input.getControls();
         this.physics.update(dt, controls, level, this.raceState, this.animTime);
         this.ai.update(dt, level, this.physics, this.animTime);
+        if (this.ai.enabled && this.ai.car) {
+          this.physics.resolveVehicleCollision(this.physics.car, this.ai.car, level.walls);
+        }
         this._updateHUD();
 
         if (this.raceState.completed) {
