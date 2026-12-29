@@ -508,22 +508,28 @@
       const W = CONFIG.ARENA_WIDTH;
       const H = CONFIG.ARENA_HEIGHT;
 
-      // Background
-      ctx.fillStyle = '#060a14';
+      // Deep sci-fi background gradient
+      const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, W * 0.75);
+      bgGrad.addColorStop(0, '#0b1428');
+      bgGrad.addColorStop(1, '#04070f');
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      this._drawGrid(ctx, W, H);
-      this._drawFinishLine(ctx, level.finishLine);
-      this._drawCheckpoints(ctx, level.checkpoints, raceState.nextCheckpoint);
+      this._drawGrid(ctx, W, H, timeSec);
+      this._drawRacingLanes(ctx, W, H, timeSec);
+      this._drawStartGrid(ctx, level.spawn, timeSec);
+      this._drawFinishLine(ctx, level.finishLine, timeSec);
+      this._drawCheckpoints(ctx, level.checkpoints, raceState.nextCheckpoint, timeSec);
       this._drawBoostPads(ctx, level.boostPads, timeSec);
       this._drawPortals(ctx, level.portals, timeSec);
-      this._drawWalls(ctx, level.walls);
+      this._drawWalls(ctx, level.walls, timeSec);
+      this._drawDecorations(ctx, W, H, timeSec);
       this._drawParticles(ctx, physics.particles);
       this._drawCar(ctx, physics.car);
     }
 
-    _drawGrid(ctx, W, H) {
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+    _drawGrid(ctx, W, H, timeSec) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.055)';
       ctx.lineWidth = 1;
       const step = 40;
       ctx.beginPath();
@@ -536,23 +542,118 @@
         ctx.lineTo(W, y);
       }
       ctx.stroke();
+
+      // Subtle animated horizon scanline
+      const scanY = ((timeSec * 45) % H);
+      const scanGrad = ctx.createLinearGradient(0, scanY - 18, 0, scanY + 18);
+      scanGrad.addColorStop(0, 'transparent');
+      scanGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.04)');
+      scanGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = scanGrad;
+      ctx.fillRect(0, scanY - 18, W, 36);
     }
 
-    _drawWalls(ctx, walls) {
+    _drawRacingLanes(ctx, W, H, timeSec) {
+      const T = CONFIG.WALL_THICKNESS;
+      const pad = T + 70;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([22, 18]);
+      ctx.lineDashOffset = -timeSec * 48;
+      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+
+      // Inner lane guide
+      const innerPad = T + 115;
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([12, 24]);
+      ctx.lineDashOffset = timeSec * 36;
+      ctx.strokeRect(innerPad, innerPad, W - innerPad * 2, H - innerPad * 2);
+      ctx.restore();
+    }
+
+    _drawStartGrid(ctx, spawn, timeSec) {
+      const pulse = 0.65 + 0.35 * Math.sin(timeSec * 4);
+      ctx.save();
+      ctx.translate(spawn.x, spawn.y);
+      ctx.rotate(spawn.angle);
+
+      // Starting grid box
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.45 + pulse * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-28, -22, 56, 44);
+
+      // Grid corner brackets
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(24, -22, 4, 10);
+      ctx.fillRect(24, 12, 4, 10);
+
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.font = '700 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('START', 0, -28);
+      ctx.restore();
+    }
+
+    _drawWalls(ctx, walls, timeSec) {
+      const glow = 0.55 + 0.2 * Math.sin(timeSec * 3);
       for (const wall of walls) {
-        ctx.fillStyle = '#0f172a';
+        ctx.save();
+        ctx.fillStyle = '#0b1222';
         ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+
+        // Neon boundary glow
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${glow})`;
         ctx.lineWidth = 2;
         ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
+        ctx.restore();
       }
     }
 
-    _drawFinishLine(ctx, line) {
+    _drawDecorations(ctx, W, H, timeSec) {
+      const T = CONFIG.WALL_THICKNESS;
+      const corners = [
+        { x: T + 14, y: T + 14 },
+        { x: W - T - 14, y: T + 14 },
+        { x: T + 14, y: H - T - 14 },
+        { x: W - T - 14, y: H - T - 14 }
+      ];
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 5);
+
+      for (const c of corners) {
+        ctx.save();
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(251, 146, 60, ${0.4 + pulse * 0.6})`;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    _drawFinishLine(ctx, line, timeSec) {
       const size = 12;
       const cols = Math.max(1, Math.ceil(line.w / size));
       const rows = Math.max(1, Math.ceil(line.h / size));
       ctx.save();
+
+      // Finish zone outer glow
+      ctx.shadowColor = '#f8fafc';
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = `rgba(248, 250, 252, ${0.5 + 0.3 * Math.sin(timeSec * 5)})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(line.x - 2, line.y - 2, line.w + 4, line.h + 4);
+
       ctx.beginPath();
       ctx.rect(line.x, line.y, line.w, line.h);
       ctx.clip();
@@ -563,6 +664,13 @@
           ctx.fillRect(line.x + c * size, line.y + r * size, size, size);
         }
       }
+      ctx.restore();
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+      ctx.font = '700 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('FINISH', line.x + line.w / 2, line.y - 8);
       ctx.restore();
     }
 
