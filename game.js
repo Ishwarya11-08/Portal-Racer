@@ -1,0 +1,859 @@
+/**
+ * Portal Racer — Modular HTML5 Canvas Single-Screen Racing Arena
+ * Architecture:
+ *   1. CONFIG        — Arena dimensions, physics constants, palette
+ *   2. InputHandler  — Keyboard state & action callbacks
+ *   3. LevelManager  — Arena layouts, walls, portals, boost pads, checkpoints
+ *   4. PhysicsEngine — Car kinematics, wall collisions, portal warps, lap logic
+ *   5. Renderer      — HiDPI responsive canvas rendering & particle effects
+ *   6. Game          — Main loop, state machine, HUD synchronization
+ */
+
+(() => {
+  'use strict';
+
+  /* =========================================================================
+   * 1. CONFIG
+   * ========================================================================= */
+  const CONFIG = {
+    ARENA_WIDTH: 1200,
+    ARENA_HEIGHT: 720,
+    WALL_THICKNESS: 24,
+    CAR: {
+      RADIUS: 16,
+      WIDTH: 34,
+      HEIGHT: 20,
+      ACCEL: 680,
+      REVERSE_ACCEL: 380,
+      MAX_SPEED: 480,
+      MAX_REVERSE: 200,
+      TURN_SPEED: 3.3,
+      FRICTION: 0.985,
+      DRIFT_FRICTION: 0.965,
+      LATERAL_GRIP: 0.14,
+      DRIFT_GRIP: 0.045,
+      BOUNCE: 0.35
+    },
+    PORTAL_COOLDOWN: 0.55,
+    BOOST_IMPULSE: 260,
+    BOOST_COOLDOWN: 0.45
+  };
+
+  /* =========================================================================
+   * 2. INPUT HANDLER
+   * ========================================================================= */
+  class InputHandler {
+    constructor(onAction) {
+      this.keys = new Set();
+      this.onAction = onAction;
+      this._handleKeyDown = this._handleKeyDown.bind(this);
+      this._handleKeyUp = this._handleKeyUp.bind(this);
+    }
+
+    init() {
+      window.addEventListener('keydown', this._handleKeyDown);
+      window.addEventListener('keyup', this._handleKeyUp);
+    }
+
+    destroy() {
+      window.removeEventListener('keydown', this._handleKeyDown);
+      window.removeEventListener('keyup', this._handleKeyUp);
+    }
+
+    _handleKeyDown(e) {
+      const code = e.code;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+        e.preventDefault();
+      }
+
+      if (!e.repeat) {
+        if (code === 'KeyR') this.onAction('restart');
+        if (code === 'KeyP' || code === 'Escape') this.onAction('pause');
+        if (code === 'Enter') this.onAction('confirm');
+      }
+
+      this.keys.add(code);
+    }
+
+    _handleKeyUp(e) {
+      this.keys.delete(e.code);
+    }
+
+    getControls() {
+      return {
+        accelerate: this.keys.has('KeyW') || this.keys.has('ArrowUp'),
+        reverse: this.keys.has('KeyS') || this.keys.has('ArrowDown'),
+        left: this.keys.has('KeyA') || this.keys.has('ArrowLeft'),
+        right: this.keys.has('KeyD') || this.keys.has('ArrowRight'),
+        drift: this.keys.has('Space')
+      };
+    }
+  }
+
+  /* =========================================================================
+   * 3. LEVEL MANAGER
+   * ========================================================================= */
+  class LevelManager {
+    constructor() {
+      this.levels = this._buildLevels();
+      this.currentIndex = 0;
+    }
+
+    _buildLevels() {
+      const W = CONFIG.ARENA_WIDTH;
+      const H = CONFIG.ARENA_HEIGHT;
+      const T = CONFIG.WALL_THICKNESS;
+
+      const outerWalls = [
+        { x: 0, y: 0, w: W, h: T },
+        { x: 0, y: H - T, w: W, h: T },
+        { x: 0, y: 0, w: T, h: H },
+        { x: W - T, y: 0, w: T, h: H }
+      ];
+
+      return [
+        {
+          name: 'Neon Circuit',
+          laps: 2,
+          spawn: { x: 240, y: 585, angle: 0 },
+          walls: [
+            ...outerWalls,
+            { x: 220, y: 200, w: 760, h: 320 }
+          ],
+          portals: [
+            { id: 'A1', x: 1090, y: 585, radius: 28, targetId: 'A2', color: '#38bdf8' },
+            { id: 'A2', x: 1090, y: 120, radius: 28, targetId: 'A1', color: '#fb923c' }
+          ],
+          boostPads: [
+            { x: 560, y: 85, w: 90, h: 40, angle: Math.PI }
+          ],
+          checkpoints: [
+            { x: 960, y: 520, w: 20, h: 176 },
+            { x: 1000, y: 24, w: 20, h: 176 },
+            { x: 560, y: 24, w: 20, h: 176 },
+            { x: 24, y: 350, w: 196, h: 20 }
+          ],
+          finishLine: { x: 340, y: 520, w: 18, h: 176 }
+        },
+        {
+          name: 'Twin-Gate Gauntlet',
+          laps: 2,
+          spawn: { x: 180, y: 600, angle: 0 },
+          walls: [
+            ...outerWalls,
+            { x: 210, y: 180, w: 300, h: 360 },
+            { x: 690, y: 180, w: 300, h: 360 },
+            { x: 510, y: 330, w: 180, h: 60 }
+          ],
+          portals: [
+            { id: 'B1', x: 600, y: 600, radius: 26, targetId: 'B2', color: '#22d3ee' },
+            { id: 'B2', x: 600, y: 110, radius: 26, targetId: 'B1', color: '#e879f9' },
+            { id: 'C1', x: 1090, y: 360, radius: 26, targetId: 'C2', color: '#facc15' },
+            { id: 'C2', x: 115, y: 110, radius: 26, targetId: 'C1', color: '#a78bfa' }
+          ],
+          boostPads: [
+            { x: 330, y: 605, w: 80, h: 36, angle: 0 },
+            { x: 800, y: 82, w: 80, h: 36, angle: Math.PI }
+          ],
+          checkpoints: [
+            { x: 480, y: 540, w: 20, h: 156 },
+            { x: 750, y: 24, w: 20, h: 156 },
+            { x: 990, y: 340, w: 186, h: 20 },
+            { x: 24, y: 340, w: 186, h: 20 }
+          ],
+          finishLine: { x: 280, y: 540, w: 18, h: 156 }
+        },
+        {
+          name: 'Hyper-Loop Arena',
+          laps: 3,
+          spawn: { x: 210, y: 605, angle: 0 },
+          walls: [
+            ...outerWalls,
+            { x: 180, y: 170, w: 220, h: 200 },
+            { x: 180, y: 440, w: 220, h: 100 },
+            { x: 520, y: 170, w: 160, h: 370 },
+            { x: 800, y: 170, w: 220, h: 160 },
+            { x: 800, y: 400, w: 220, h: 140 }
+          ],
+          portals: [
+            { id: 'D1', x: 1095, y: 605, radius: 26, targetId: 'D2', color: '#34d399' },
+            { id: 'D2', x: 460, y: 95, radius: 26, targetId: 'D1', color: '#f472b6' },
+            { id: 'E1', x: 740, y: 605, radius: 26, targetId: 'E2', color: '#38bdf8' },
+            { id: 'E2', x: 105, y: 95, radius: 26, targetId: 'E1', color: '#fb923c' }
+          ],
+          boostPads: [
+            { x: 430, y: 608, w: 80, h: 34, angle: 0 },
+            { x: 850, y: 78, w: 80, h: 34, angle: Math.PI },
+            { x: 82, y: 340, w: 34, h: 80, angle: Math.PI / 2 }
+          ],
+          checkpoints: [
+            { x: 680, y: 540, w: 20, h: 156 },
+            { x: 960, y: 24, w: 20, h: 146 },
+            { x: 400, y: 24, w: 20, h: 146 },
+            { x: 24, y: 260, w: 156, h: 20 },
+            { x: 24, y: 480, w: 156, h: 20 }
+          ],
+          finishLine: { x: 300, y: 540, w: 18, h: 156 }
+        }
+      ];
+    }
+
+    getCurrentLevel() {
+      return this.levels[this.currentIndex];
+    }
+
+    hasNextLevel() {
+      return this.currentIndex < this.levels.length - 1;
+    }
+
+    nextLevel() {
+      if (this.hasNextLevel()) {
+        this.currentIndex += 1;
+        return true;
+      }
+      return false;
+    }
+
+    resetToFirst() {
+      this.currentIndex = 0;
+    }
+  }
+
+  /* =========================================================================
+   * 4. PHYSICS ENGINE
+   * ========================================================================= */
+  class PhysicsEngine {
+    constructor() {
+      this.car = this._createCarState({ x: 0, y: 0, angle: 0 });
+      this.particles = [];
+    }
+
+    _createCarState(spawn) {
+      return {
+        x: spawn.x,
+        y: spawn.y,
+        vx: 0,
+        vy: 0,
+        angle: spawn.angle,
+        speed: 0,
+        drifting: false,
+        portalCooldown: 0,
+        boostCooldown: 0
+      };
+    }
+
+    resetCar(spawn) {
+      this.car = this._createCarState(spawn);
+      this.particles = [];
+    }
+
+    update(dt, controls, level, raceState) {
+      const car = this.car;
+      const C = CONFIG.CAR;
+
+      if (car.portalCooldown > 0) car.portalCooldown = Math.max(0, car.portalCooldown - dt);
+      if (car.boostCooldown > 0) car.boostCooldown = Math.max(0, car.boostCooldown - dt);
+
+      car.drifting = controls.drift;
+
+      // Forward & reverse thrust
+      const cos = Math.cos(car.angle);
+      const sin = Math.sin(car.angle);
+
+      if (controls.accelerate) {
+        car.vx += cos * C.ACCEL * dt;
+        car.vy += sin * C.ACCEL * dt;
+      } else if (controls.reverse) {
+        car.vx -= cos * C.REVERSE_ACCEL * dt;
+        car.vy -= sin * C.REVERSE_ACCEL * dt;
+      }
+
+      // Steering scaled by current speed
+      const speed = Math.hypot(car.vx, car.vy);
+      const forwardDot = car.vx * cos + car.vy * sin;
+      const steerFactor = Math.min(1, speed / 90);
+      const steerDir = forwardDot >= -10 ? 1 : -1;
+
+      if (controls.left) {
+        car.angle -= C.TURN_SPEED * steerFactor * steerDir * dt;
+      }
+      if (controls.right) {
+        car.angle += C.TURN_SPEED * steerFactor * steerDir * dt;
+      }
+
+      // Lateral grip (separates forward velocity from sideways slip)
+      const nx = Math.cos(car.angle);
+      const ny = Math.sin(car.angle);
+      const rx = -ny;
+      const ry = nx;
+
+      const forwardVel = car.vx * nx + car.vy * ny;
+      const lateralVel = car.vx * rx + car.vy * ry;
+      const grip = car.drifting ? C.DRIFT_GRIP : C.LATERAL_GRIP;
+      const dampedLateral = lateralVel * (1 - grip);
+
+      car.vx = nx * forwardVel + rx * dampedLateral;
+      car.vy = ny * forwardVel + ry * dampedLateral;
+
+      // Friction & speed cap
+      const friction = car.drifting ? C.DRIFT_FRICTION : C.FRICTION;
+      car.vx *= Math.pow(friction, dt * 60);
+      car.vy *= Math.pow(friction, dt * 60);
+
+      const newSpeed = Math.hypot(car.vx, car.vy);
+      const maxSpd = controls.reverse && forwardDot < 0 ? C.MAX_REVERSE : C.MAX_SPEED;
+      if (newSpeed > maxSpd) {
+        const scale = maxSpd / newSpeed;
+        car.vx *= scale;
+        car.vy *= scale;
+      }
+
+      car.speed = Math.hypot(car.vx, car.vy);
+
+      // Integrate position
+      car.x += car.vx * dt;
+      car.y += car.vy * dt;
+
+      // Exhaust / drift particles
+      if (controls.accelerate && Math.random() < 0.55) {
+        this._spawnParticle(
+          car.x - nx * 18,
+          car.y - ny * 18,
+          -nx * 40 + (Math.random() - 0.5) * 30,
+          -ny * 40 + (Math.random() - 0.5) * 30,
+          car.drifting ? '#fb923c' : '#38bdf8',
+          0.35
+        );
+      }
+
+      // Collisions & triggers
+      this._resolveWallCollisions(car, level.walls);
+      this._checkBoostPads(car, level.boostPads);
+      this._checkPortals(car, level.portals);
+      this._checkCheckpointsAndFinish(car, level, raceState);
+
+      // Update particles
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+          this.particles.splice(i, 1);
+        }
+      }
+    }
+
+    _resolveWallCollisions(car, walls) {
+      const r = CONFIG.CAR.RADIUS;
+      for (const wall of walls) {
+        const closestX = Math.max(wall.x, Math.min(car.x, wall.x + wall.w));
+        const closestY = Math.max(wall.y, Math.min(car.y, wall.y + wall.h));
+        const dx = car.x - closestX;
+        const dy = car.y - closestY;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < r * r) {
+          const dist = Math.sqrt(distSq) || 0.001;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = r - dist;
+
+          // Push car out of wall
+          car.x += nx * overlap;
+          car.y += ny * overlap;
+
+          // Reflect velocity along normal
+          const dot = car.vx * nx + car.vy * ny;
+          if (dot < 0) {
+            car.vx -= (1 + CONFIG.CAR.BOUNCE) * dot * nx;
+            car.vy -= (1 + CONFIG.CAR.BOUNCE) * dot * ny;
+          }
+        }
+      }
+    }
+
+    _checkBoostPads(car, boostPads) {
+      if (!boostPads || car.boostCooldown > 0) return;
+      for (const pad of boostPads) {
+        if (
+          car.x >= pad.x &&
+          car.x <= pad.x + pad.w &&
+          car.y >= pad.y &&
+          car.y <= pad.y + pad.h
+        ) {
+          car.vx += Math.cos(pad.angle) * CONFIG.BOOST_IMPULSE;
+          car.vy += Math.sin(pad.angle) * CONFIG.BOOST_IMPULSE;
+          car.boostCooldown = CONFIG.BOOST_COOLDOWN;
+          for (let i = 0; i < 10; i++) {
+            this._spawnParticle(
+              car.x,
+              car.y,
+              (Math.random() - 0.5) * 160,
+              (Math.random() - 0.5) * 160,
+              '#34d399',
+              0.45
+            );
+          }
+          break;
+        }
+      }
+    }
+
+    _checkPortals(car, portals) {
+      if (car.portalCooldown > 0) return;
+      for (const portal of portals) {
+        const dx = car.x - portal.x;
+        const dy = car.y - portal.y;
+        if (dx * dx + dy * dy <= portal.radius * portal.radius) {
+          const target = portals.find((p) => p.id === portal.targetId);
+          if (!target) return;
+
+          car.x = target.x;
+          car.y = target.y;
+          car.portalCooldown = CONFIG.PORTAL_COOLDOWN;
+
+          for (let i = 0; i < 18; i++) {
+            const a = (Math.PI * 2 * i) / 18;
+            this._spawnParticle(
+              target.x,
+              target.y,
+              Math.cos(a) * 180,
+              Math.sin(a) * 180,
+              target.color,
+              0.5
+            );
+          }
+          break;
+        }
+      }
+    }
+
+    _checkCheckpointsAndFinish(car, level, raceState) {
+      const nextIdx = raceState.nextCheckpoint;
+      if (nextIdx < level.checkpoints.length) {
+        const cp = level.checkpoints[nextIdx];
+        if (this._circleIntersectsRect(car.x, car.y, CONFIG.CAR.RADIUS, cp)) {
+          raceState.nextCheckpoint += 1;
+        }
+        return;
+      }
+
+      // All checkpoints cleared for this lap -> check finish line
+      if (this._circleIntersectsRect(car.x, car.y, CONFIG.CAR.RADIUS, level.finishLine)) {
+        if (raceState.lap < level.laps) {
+          raceState.lap += 1;
+          raceState.nextCheckpoint = 0;
+        } else {
+          raceState.completed = true;
+        }
+      }
+    }
+
+    _circleIntersectsRect(cx, cy, r, rect) {
+      const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+      const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      return dx * dx + dy * dy <= r * r;
+    }
+
+    _spawnParticle(x, y, vx, vy, color, life) {
+      this.particles.push({ x, y, vx, vy, color, life, maxLife: life });
+    }
+  }
+
+  /* =========================================================================
+   * 5. RENDERER
+   * ========================================================================= */
+  class Renderer {
+    constructor(canvas, wrapper) {
+      this.canvas = canvas;
+      this.wrapper = wrapper;
+      this.ctx = canvas.getContext('2d');
+      this.scale = 1;
+      this.resize = this.resize.bind(this);
+    }
+
+    init() {
+      this.resize();
+      window.addEventListener('resize', this.resize);
+    }
+
+    destroy() {
+      window.removeEventListener('resize', this.resize);
+    }
+
+    resize() {
+      const rect = this.wrapper.getBoundingClientRect();
+      const targetRatio = CONFIG.ARENA_WIDTH / CONFIG.ARENA_HEIGHT;
+      let displayW = rect.width;
+      let displayH = displayW / targetRatio;
+
+      if (displayH > rect.height) {
+        displayH = rect.height;
+        displayW = displayH * targetRatio;
+      }
+
+      const dpr = window.devicePixelRatio || 1;
+      this.canvas.style.width = `${Math.floor(displayW)}px`;
+      this.canvas.style.height = `${Math.floor(displayH)}px`;
+      this.canvas.width = Math.floor(CONFIG.ARENA_WIDTH * dpr);
+      this.canvas.height = Math.floor(CONFIG.ARENA_HEIGHT * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    render(level, physics, raceState, timeSec) {
+      const ctx = this.ctx;
+      const W = CONFIG.ARENA_WIDTH;
+      const H = CONFIG.ARENA_HEIGHT;
+
+      // Background
+      ctx.fillStyle = '#060a14';
+      ctx.fillRect(0, 0, W, H);
+
+      this._drawGrid(ctx, W, H);
+      this._drawFinishLine(ctx, level.finishLine);
+      this._drawCheckpoints(ctx, level.checkpoints, raceState.nextCheckpoint);
+      this._drawBoostPads(ctx, level.boostPads, timeSec);
+      this._drawPortals(ctx, level.portals, timeSec);
+      this._drawWalls(ctx, level.walls);
+      this._drawParticles(ctx, physics.particles);
+      this._drawCar(ctx, physics.car);
+    }
+
+    _drawGrid(ctx, W, H) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+      ctx.lineWidth = 1;
+      const step = 40;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += step) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+      }
+      for (let y = 0; y <= H; y += step) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+      }
+      ctx.stroke();
+    }
+
+    _drawWalls(ctx, walls) {
+      for (const wall of walls) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
+      }
+    }
+
+    _drawFinishLine(ctx, line) {
+      const size = 12;
+      const cols = Math.max(1, Math.ceil(line.w / size));
+      const rows = Math.max(1, Math.ceil(line.h / size));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(line.x, line.y, line.w, line.h);
+      ctx.clip();
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#0f172a';
+          ctx.fillRect(line.x + c * size, line.y + r * size, size, size);
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawCheckpoints(ctx, checkpoints, nextIdx) {
+      checkpoints.forEach((cp, idx) => {
+        const isNext = idx === nextIdx;
+        const isPassed = idx < nextIdx;
+        ctx.save();
+        ctx.fillStyle = isNext
+          ? 'rgba(52, 211, 153, 0.28)'
+          : isPassed
+          ? 'rgba(148, 163, 184, 0.1)'
+          : 'rgba(56, 189, 248, 0.08)';
+        ctx.strokeStyle = isNext
+          ? '#34d399'
+          : isPassed
+          ? 'rgba(148, 163, 184, 0.25)'
+          : 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = isNext ? 2.5 : 1;
+        ctx.fillRect(cp.x, cp.y, cp.w, cp.h);
+        ctx.strokeRect(cp.x, cp.y, cp.w, cp.h);
+        ctx.restore();
+      });
+    }
+
+    _drawBoostPads(ctx, boostPads, timeSec) {
+      if (!boostPads) return;
+      for (const pad of boostPads) {
+        const pulse = 0.6 + 0.4 * Math.sin(timeSec * 6);
+        ctx.save();
+        ctx.fillStyle = `rgba(52, 211, 153, ${0.18 + pulse * 0.15})`;
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2;
+        ctx.fillRect(pad.x, pad.y, pad.w, pad.h);
+        ctx.strokeRect(pad.x, pad.y, pad.w, pad.h);
+
+        // Direction chevron
+        const cx = pad.x + pad.w / 2;
+        const cy = pad.y + pad.h / 2;
+        ctx.translate(cx, cy);
+        ctx.rotate(pad.angle);
+        ctx.strokeStyle = '#ecfdf5';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-8, -8);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(-8, 8);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    _drawPortals(ctx, portals, timeSec) {
+      for (const portal of portals) {
+        ctx.save();
+        ctx.translate(portal.x, portal.y);
+
+        // Outer glow
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, portal.radius * 1.35);
+        grad.addColorStop(0, portal.color);
+        grad.addColorStop(0.55, `${portal.color}55`);
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, portal.radius * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating ring
+        ctx.rotate(timeSec * 3.5);
+        ctx.strokeStyle = portal.color;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, portal.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    _drawParticles(ctx, particles) {
+      for (const p of particles) {
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _drawCar(ctx, car) {
+      const { WIDTH, HEIGHT } = CONFIG.CAR;
+      ctx.save();
+      ctx.translate(car.x, car.y);
+      ctx.rotate(car.angle);
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillRect(-WIDTH / 2 + 2, -HEIGHT / 2 + 4, WIDTH, HEIGHT);
+
+      // Chassis
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.roundRect(-WIDTH / 2, -HEIGHT / 2, WIDTH, HEIGHT, 5);
+      ctx.fill();
+
+      // Cockpit
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(-4, -HEIGHT / 2 + 3, 14, HEIGHT - 6, 3);
+      ctx.fill();
+
+      // Headlights
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(WIDTH / 2 - 3, -HEIGHT / 2 + 2, 3, 4);
+      ctx.fillRect(WIDTH / 2 - 3, HEIGHT / 2 - 6, 3, 4);
+
+      // Tail / brake accent
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(-WIDTH / 2, -HEIGHT / 2 + 3, 2, HEIGHT - 6);
+
+      ctx.restore();
+    }
+  }
+
+  /* =========================================================================
+   * 6. GAME ENGINE
+   * ========================================================================= */
+  class Game {
+    constructor() {
+      this.canvas = document.getElementById('game-canvas');
+      this.wrapper = document.getElementById('arena-wrapper');
+      this.overlay = document.getElementById('overlay');
+      this.overlayKicker = document.getElementById('overlay-kicker');
+      this.overlayTitle = document.getElementById('overlay-title');
+      this.overlayDesc = document.getElementById('overlay-desc');
+      this.overlayBtn = document.getElementById('overlay-action');
+
+      this.hudLevel = document.getElementById('hud-level');
+      this.hudLap = document.getElementById('hud-lap');
+      this.hudCheckpoint = document.getElementById('hud-checkpoint');
+      this.hudTime = document.getElementById('hud-time');
+      this.hudSpeed = document.getElementById('hud-speed');
+
+      this.levelManager = new LevelManager();
+      this.physics = new PhysicsEngine();
+      this.renderer = new Renderer(this.canvas, this.wrapper);
+      this.input = new InputHandler((action) => this._handleAction(action));
+
+      this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
+      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false };
+      this.lastTimestamp = 0;
+      this.animTime = 0;
+
+      this._loop = this._loop.bind(this);
+    }
+
+    init() {
+      this.renderer.init();
+      this.input.init();
+      this._loadCurrentLevel();
+
+      this.overlayBtn.addEventListener('click', () => this._handleOverlayAction());
+      document.getElementById('btn-restart').addEventListener('click', () => this._restartLevel());
+      document.getElementById('btn-pause').addEventListener('click', () => this._togglePause());
+
+      this._showOverlay(
+        'SINGLE-SCREEN ARENA',
+        'PORTAL RACER',
+        'Race through checkpoints, hit boost pads, and warp through linked portals to set the fastest time.',
+        'Start Race'
+      );
+
+      requestAnimationFrame(this._loop);
+    }
+
+    _loadCurrentLevel() {
+      const level = this.levelManager.getCurrentLevel();
+      this.physics.resetCar(level.spawn);
+      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false };
+      this._updateHUD();
+    }
+
+    _handleAction(action) {
+      if (action === 'restart' && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
+        this._restartLevel();
+      } else if (action === 'pause' && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
+        this._togglePause();
+      } else if (action === 'confirm' && this.state !== 'PLAYING') {
+        this._handleOverlayAction();
+      }
+    }
+
+    _handleOverlayAction() {
+      if (this.state === 'MENU' || this.state === 'PAUSED') {
+        this.state = 'PLAYING';
+        this._hideOverlay();
+      } else if (this.state === 'LEVEL_COMPLETE') {
+        this.levelManager.nextLevel();
+        this._loadCurrentLevel();
+        this.state = 'PLAYING';
+        this._hideOverlay();
+      } else if (this.state === 'VICTORY') {
+        this.levelManager.resetToFirst();
+        this._loadCurrentLevel();
+        this.state = 'PLAYING';
+        this._hideOverlay();
+      }
+    }
+
+    _restartLevel() {
+      this._loadCurrentLevel();
+      this.state = 'PLAYING';
+      this._hideOverlay();
+    }
+
+    _togglePause() {
+      if (this.state === 'PLAYING') {
+        this.state = 'PAUSED';
+        this._showOverlay('RACE PAUSED', 'TAKE A BREATHER', 'Press P, Escape, or Resume to continue.', 'Resume');
+      } else if (this.state === 'PAUSED') {
+        this.state = 'PLAYING';
+        this._hideOverlay();
+      }
+    }
+
+    _showOverlay(kicker, title, desc, btnText) {
+      this.overlayKicker.textContent = kicker;
+      this.overlayTitle.textContent = title;
+      this.overlayDesc.textContent = desc;
+      this.overlayBtn.textContent = btnText;
+      this.overlay.classList.add('visible');
+    }
+
+    _hideOverlay() {
+      this.overlay.classList.remove('visible');
+    }
+
+    _updateHUD() {
+      const level = this.levelManager.getCurrentLevel();
+      this.hudLevel.textContent = `${this.levelManager.currentIndex + 1} / ${this.levelManager.levels.length}`;
+      this.hudLap.textContent = `${this.raceState.lap} / ${level.laps}`;
+      this.hudCheckpoint.textContent = `${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`;
+      this.hudTime.textContent = `${this.raceState.elapsed.toFixed(2)}s`;
+      this.hudSpeed.textContent = `${Math.round(this.physics.car.speed)}`;
+    }
+
+    _loop(timestamp) {
+      if (!this.lastTimestamp) this.lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - this.lastTimestamp) / 1000);
+      this.lastTimestamp = timestamp;
+      this.animTime += dt;
+
+      const level = this.levelManager.getCurrentLevel();
+
+      if (this.state === 'PLAYING') {
+        this.raceState.elapsed += dt;
+        const controls = this.input.getControls();
+        this.physics.update(dt, controls, level, this.raceState);
+        this._updateHUD();
+
+        if (this.raceState.completed) {
+          if (this.levelManager.hasNextLevel()) {
+            this.state = 'LEVEL_COMPLETE';
+            this._showOverlay(
+              `${level.name.toUpperCase()} CLEARED`,
+              `TIME: ${this.raceState.elapsed.toFixed(2)}s`,
+              'Great driving! Ready for the next arena?',
+              'Next Level'
+            );
+          } else {
+            this.state = 'VICTORY';
+            this._showOverlay(
+              'CHAMPIONSHIP COMPLETE',
+              `FINAL TIME: ${this.raceState.elapsed.toFixed(2)}s`,
+              'You conquered all Portal Racer arenas!',
+              'Play Again'
+            );
+          }
+        }
+      }
+
+      this.renderer.render(level, this.physics, this.raceState, this.animTime);
+      requestAnimationFrame(this._loop);
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const game = new Game();
+    game.init();
+  });
+})();

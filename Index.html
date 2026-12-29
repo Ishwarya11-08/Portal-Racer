@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Racer — HTML5 Canvas Arena</title>
+  <link rel="stylesheet" href="Style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="hud-brand">
+        <span class="brand-dot"></span>
+        <h1>PORTAL RACER</h1>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">LEVEL</span>
+          <span class="stat-value" id="hud-level">1 / 3</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">LAP</span>
+          <span class="stat-value" id="hud-lap">1 / 2</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">CHECKPOINT</span>
+          <span class="stat-value" id="hud-checkpoint">0 / 4</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">TIME</span>
+          <span class="stat-value" id="hud-time">00.00s</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SPEED</span>
+          <span class="stat-value" id="hud-speed">0</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-restart" class="hud-btn" title="Restart Level (R)">Restart</button>
+        <button id="btn-pause" class="hud-btn" title="Pause Game (P)">Pause</button>
+      </div>
+    </header>
+
+    <main class="arena-wrapper" id="arena-wrapper">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="overlay" class="overlay visible">
+        <div class="overlay-card">
+          <p class="overlay-kicker" id="overlay-kicker">SINGLE-SCREEN ARENA</p>
+          <h2 class="overlay-title" id="overlay-title">PORTAL RACER</h2>
+          <p class="overlay-desc" id="overlay-desc">
+            Race through checkpoints, hit boost pads, and warp through linked portals to set the fastest time.
+          </p>
+          <div class="controls-grid">
+            <div class="control-item"><kbd>W</kbd> / <kbd>↑</kbd> Accelerate</div>
+            <div class="control-item"><kbd>S</kbd> / <kbd>↓</kbd> Brake / Reverse</div>
+            <div class="control-item"><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Steer</div>
+            <div class="control-item"><kbd>Space</kbd> Drift &nbsp;|&nbsp; <kbd>R</kbd> Restart</div>
+          </div>
+          <button id="overlay-action" class="primary-btn">Start Race</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
