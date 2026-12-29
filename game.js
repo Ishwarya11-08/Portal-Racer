@@ -125,10 +125,10 @@
           ],
           portals: [
             // Safe Route: wide, predictable outer-corner warp
-            { id: 'S1', x: 1090, y: 585, radius: 28, targetId: 'S2', color: '#38bdf8', label: 'SAFE' },
+            { id: 'S1', x: 1090, y: 585, radius: 28, targetId: 'S2', color: '#38bdf8', label: 'SAFE', hint: 'WIDE • STEADY' },
             { id: 'S2', x: 1090, y: 120, radius: 28, targetId: 'S1', color: '#fb923c', label: 'SAFE' },
-            // Risky Shortcut: shorter distance through narrow chicane
-            { id: 'R1', x: 855, y: 635, radius: 25, targetId: 'R2', color: '#f43f5e', label: 'RISK' },
+            // Risky Shortcut: shorter distance through narrow chicane, advances past corner checkpoints
+            { id: 'R1', x: 855, y: 635, radius: 25, targetId: 'R2', color: '#f43f5e', label: 'RISK', hint: 'SHORTCUT • TIGHT', advanceCheckpointTo: 2 },
             { id: 'R2', x: 660, y: 112, radius: 25, targetId: 'R1', color: '#e879f9', label: 'RISK' }
           ],
           boostPads: [
@@ -351,7 +351,7 @@
 
       // Triggers
       this._checkBoostPads(car, level.boostPads);
-      this._checkPortals(car, level.portals);
+      this._checkPortals(car, level.portals, raceState);
       this._checkCheckpointsAndFinish(car, level, raceState);
 
       // Update particles
@@ -444,7 +444,7 @@
       }
     }
 
-    _checkPortals(car, portals) {
+    _checkPortals(car, portals, raceState) {
       if (car.portalCooldown > 0) return;
 
       const halfW = CONFIG.CAR.WIDTH / 2;
@@ -487,6 +487,14 @@
           car.portalCooldown = CONFIG.PORTAL_COOLDOWN;
           car.teleportAnim = 0.25;
           car.teleportColor = target.color;
+
+          if (
+            typeof portal.advanceCheckpointTo === 'number' &&
+            raceState &&
+            raceState.nextCheckpoint < portal.advanceCheckpointTo
+          ) {
+            raceState.nextCheckpoint = portal.advanceCheckpointTo;
+          }
 
           // Exit activation burst
           for (let i = 0; i < 18; i++) {
@@ -878,6 +886,26 @@
           ctx.fillStyle = portal.color;
           ctx.font = '800 9px "Segoe UI", sans-serif';
           ctx.fillText(portal.label, 0, portal.radius + 14);
+        }
+
+        if (portal.hint) {
+          const text = `${portal.label}: ${portal.hint}`;
+          ctx.font = '700 9px "Segoe UI", sans-serif';
+          const padX = 7;
+          const boxW = ctx.measureText(text).width + padX * 2;
+          const boxH = 16;
+          const boxY = -portal.radius - 26;
+
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          ctx.strokeStyle = portal.color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(-boxW / 2, boxY, boxW, boxH, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(text, 0, boxY + boxH / 2 + 0.5);
         }
 
         ctx.restore();
