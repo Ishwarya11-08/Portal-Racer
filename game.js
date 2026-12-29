@@ -242,7 +242,9 @@
         braking: false,
         steerInput: 0,
         portalCooldown: 0,
-        boostCooldown: 0
+        boostCooldown: 0,
+        teleportAnim: 0,
+        teleportColor: '#38bdf8'
       };
     }
 
@@ -257,6 +259,7 @@
 
       if (car.portalCooldown > 0) car.portalCooldown = Math.max(0, car.portalCooldown - dt);
       if (car.boostCooldown > 0) car.boostCooldown = Math.max(0, car.boostCooldown - dt);
+      if (car.teleportAnim > 0) car.teleportAnim = Math.max(0, car.teleportAnim - dt);
 
       car.drifting = controls.drift;
       car.accelerating = controls.accelerate;
@@ -437,17 +440,49 @@
 
     _checkPortals(car, portals) {
       if (car.portalCooldown > 0) return;
+
+      const halfW = CONFIG.CAR.WIDTH / 2;
+      const halfH = CONFIG.CAR.HEIGHT / 2;
+      const cos = Math.cos(-car.angle);
+      const sin = Math.sin(-car.angle);
+
       for (const portal of portals) {
-        const dx = car.x - portal.x;
-        const dy = car.y - portal.y;
-        if (dx * dx + dy * dy <= portal.radius * portal.radius) {
+        // Transform portal center into car's rotated sprite space
+        const dx = portal.x - car.x;
+        const dy = portal.y - car.y;
+        const localX = dx * cos - dy * sin;
+        const localY = dx * sin + dy * cos;
+
+        const closestX = Math.max(-halfW, Math.min(localX, halfW));
+        const closestY = Math.max(-halfH, Math.min(localY, halfH));
+        const distSq = (localX - closestX) ** 2 + (localY - closestY) ** 2;
+
+        // Require the car sprite to enter the inner portal opening
+        const entranceRadius = portal.radius * 0.55;
+        if (distSq <= entranceRadius * entranceRadius) {
           const target = portals.find((p) => p.id === portal.targetId);
           if (!target) return;
+
+          // Entrance activation burst
+          for (let i = 0; i < 12; i++) {
+            const a = (Math.PI * 2 * i) / 12;
+            this._spawnParticle(
+              portal.x,
+              portal.y,
+              Math.cos(a) * 140,
+              Math.sin(a) * 140,
+              portal.color,
+              0.35
+            );
+          }
 
           car.x = target.x;
           car.y = target.y;
           car.portalCooldown = CONFIG.PORTAL_COOLDOWN;
+          car.teleportAnim = 0.25;
+          car.teleportColor = target.color;
 
+          // Exit activation burst
           for (let i = 0; i < 18; i++) {
             const a = (Math.PI * 2 * i) / 18;
             this._spawnParticle(
@@ -858,6 +893,21 @@
       ctx.save();
       ctx.translate(car.x, car.y);
       ctx.rotate(car.angle);
+
+      // Brief teleportation transition animation
+      if (car.teleportAnim > 0) {
+        const t = car.teleportAnim / 0.25;
+        const scale = 1 + 0.32 * t;
+        ctx.scale(scale, scale);
+        ctx.save();
+        ctx.strokeStyle = car.teleportColor || '#38bdf8';
+        ctx.globalAlpha = t;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24 * (1.2 - t * 0.3), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Subtle underglow
       ctx.save();
