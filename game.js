@@ -307,7 +307,17 @@
   class LevelManager {
     constructor() {
       this.levels = this._buildLevels();
+      this._linkPortals();
       this.currentIndex = 0;
+    }
+
+    _linkPortals() {
+      for (const lvl of this.levels) {
+        const byId = new Map(lvl.portals.map((p) => [p.id, p]));
+        for (const p of lvl.portals) {
+          p.target = byId.get(p.targetId) || null;
+        }
+      }
     }
 
     _buildLevels() {
@@ -339,11 +349,11 @@
           ],
           portals: [
             // Safe Route: wide, predictable outer-corner warp
-            { id: 'S1', x: 1090, y: 585, radius: 28, targetId: 'S2', color: '#38bdf8', label: 'SAFE', hint: 'WIDE • STEADY' },
-            { id: 'S2', x: 1090, y: 120, radius: 28, targetId: 'S1', color: '#fb923c', label: 'SAFE' },
+            { id: 'S1', x: 1090, y: 585, radius: 28, targetId: 'S2', color: '#38bdf8', label: 'SAFE', hint: 'WIDE • STEADY', exitAngle: Math.PI },
+            { id: 'S2', x: 1090, y: 120, radius: 28, targetId: 'S1', color: '#fb923c', label: 'SAFE', exitAngle: Math.PI },
             // Risky Shortcut: shorter distance through narrow chicane, advances past corner checkpoints
-            { id: 'R1', x: 855, y: 635, radius: 25, targetId: 'R2', color: '#f43f5e', label: 'RISK', hint: 'SHORTCUT • TIGHT', advanceCheckpointTo: 2 },
-            { id: 'R2', x: 660, y: 112, radius: 25, targetId: 'R1', color: '#e879f9', label: 'RISK' }
+            { id: 'R1', x: 855, y: 635, radius: 25, targetId: 'R2', color: '#f43f5e', label: 'RISK', hint: 'SHORTCUT • TIGHT', advanceCheckpointTo: 2, exitAngle: Math.PI },
+            { id: 'R2', x: 660, y: 112, radius: 25, targetId: 'R1', color: '#e879f9', label: 'RISK', exitAngle: 0 }
           ],
           boostPads: [
             { x: 560, y: 85, w: 90, h: 40, angle: Math.PI }
@@ -379,10 +389,10 @@
             { x: 510, y: 330, w: 180, h: 60 }
           ],
           portals: [
-            { id: 'B1', x: 600, y: 600, radius: 26, targetId: 'B2', color: '#22d3ee', label: 'RISK', hint: 'MID-CUT • TIMED', advanceCheckpointTo: 1 },
-            { id: 'B2', x: 600, y: 110, radius: 26, targetId: 'B1', color: '#e879f9', label: 'RISK' },
-            { id: 'C1', x: 1090, y: 360, radius: 26, targetId: 'C2', color: '#facc15', label: 'SAFE', hint: 'OUTER • CLEAR' },
-            { id: 'C2', x: 115, y: 110, radius: 26, targetId: 'C1', color: '#a78bfa', label: 'SAFE' }
+            { id: 'B1', x: 600, y: 600, radius: 26, targetId: 'B2', color: '#22d3ee', label: 'RISK', hint: 'MID-CUT • TIMED', advanceCheckpointTo: 1, exitAngle: 0 },
+            { id: 'B2', x: 600, y: 110, radius: 26, targetId: 'B1', color: '#e879f9', label: 'RISK', exitAngle: 0 },
+            { id: 'C1', x: 1090, y: 360, radius: 26, targetId: 'C2', color: '#facc15', label: 'SAFE', hint: 'OUTER • CLEAR', advanceCheckpointTo: 3, exitAngle: Math.PI / 2 },
+            { id: 'C2', x: 115, y: 110, radius: 26, targetId: 'C1', color: '#a78bfa', label: 'SAFE', exitAngle: Math.PI / 2 }
           ],
           boostPads: [
             { x: 330, y: 605, w: 80, h: 36, angle: 0 },
@@ -391,7 +401,7 @@
           checkpoints: [
             { x: 480, y: 540, w: 20, h: 156 },
             { x: 750, y: 24, w: 20, h: 156 },
-            { x: 990, y: 340, w: 186, h: 20 },
+            { x: 990, y: 460, w: 186, h: 20 },
             { x: 24, y: 340, w: 186, h: 20 }
           ],
           hazards: [
@@ -430,10 +440,10 @@
             { x: 800, y: 400, w: 220, h: 140 }
           ],
           portals: [
-            { id: 'D1', x: 1095, y: 605, radius: 26, targetId: 'D2', color: '#34d399', label: 'SAFE', hint: 'OUTER LOOP' },
-            { id: 'D2', x: 460, y: 95, radius: 26, targetId: 'D1', color: '#f472b6', label: 'SAFE' },
-            { id: 'E1', x: 740, y: 605, radius: 26, targetId: 'E2', color: '#38bdf8', label: 'RISK', hint: 'SLALOM CUT', advanceCheckpointTo: 2 },
-            { id: 'E2', x: 105, y: 95, radius: 26, targetId: 'E1', color: '#fb923c', label: 'RISK' }
+            { id: 'D1', x: 1095, y: 605, radius: 26, targetId: 'D2', color: '#34d399', label: 'SAFE', hint: 'OUTER LOOP', exitAngle: Math.PI },
+            { id: 'D2', x: 460, y: 95, radius: 26, targetId: 'D1', color: '#f472b6', label: 'SAFE', exitAngle: Math.PI },
+            { id: 'E1', x: 740, y: 605, radius: 26, targetId: 'E2', color: '#38bdf8', label: 'RISK', hint: 'SLALOM CUT', advanceCheckpointTo: 2, exitAngle: Math.PI / 2 },
+            { id: 'E2', x: 105, y: 95, radius: 26, targetId: 'E1', color: '#fb923c', label: 'RISK', exitAngle: Math.PI / 2 }
           ],
           boostPads: [
             { x: 430, y: 608, w: 80, h: 34, angle: 0 },
@@ -541,14 +551,15 @@
       this._checkPortals(this.car, level.portals, raceState);
       this._checkCheckpointsAndFinish(this.car, level, raceState);
 
-      // Update particles & floating route toasts
+      // Update particles (swap-pop) & floating route toasts
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.life -= dt;
         if (p.life <= 0) {
-          this.particles.splice(i, 1);
+          this.particles[i] = this.particles[this.particles.length - 1];
+          this.particles.pop();
         }
       }
       for (let i = this.toasts.length - 1; i >= 0; i--) {
@@ -556,7 +567,8 @@
         t.y -= 26 * dt;
         t.life -= dt;
         if (t.life <= 0) {
-          this.toasts.splice(i, 1);
+          this.toasts[i] = this.toasts[this.toasts.length - 1];
+          this.toasts.pop();
         }
       }
     }
@@ -893,7 +905,7 @@
         // Require the car sprite to enter the inner portal opening
         const entranceRadius = portal.radius * 0.55;
         if (distSq <= entranceRadius * entranceRadius) {
-          const target = portals.find((p) => p.id === portal.targetId);
+          const target = portal.target || portals.find((p) => p.id === portal.targetId);
           if (!target) return;
 
           // Entrance activation burst
@@ -914,6 +926,14 @@
           car.portalCooldown = CONFIG.PORTAL_COOLDOWN;
           car.teleportAnim = 0.25;
           car.teleportColor = target.color;
+
+          // Align heading and velocity along exit corridor to prevent wall trapping
+          if (typeof portal.exitAngle === 'number') {
+            const spd = Math.hypot(car.vx, car.vy);
+            car.angle = portal.exitAngle;
+            car.vx = Math.cos(portal.exitAngle) * spd;
+            car.vy = Math.sin(portal.exitAngle) * spd;
+          }
 
           if (
             typeof portal.advanceCheckpointTo === 'number' &&
@@ -1000,6 +1020,7 @@
     }
 
     _spawnParticle(x, y, vx, vy, color, life) {
+      if (this.particles.length >= 140) return;
       this.particles.push({ x, y, vx, vy, color, life, maxLife: life });
     }
 
@@ -1134,7 +1155,38 @@
       this.wrapper = wrapper;
       this.ctx = canvas.getContext('2d');
       this.scale = 1;
+      this.bgCache = this._buildBgCache();
       this.resize = this.resize.bind(this);
+    }
+
+    _buildBgCache() {
+      const W = CONFIG.ARENA_WIDTH;
+      const H = CONFIG.ARENA_HEIGHT;
+      const off = document.createElement('canvas');
+      off.width = W;
+      off.height = H;
+      const octx = off.getContext('2d');
+
+      const bgGrad = octx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, W * 0.75);
+      bgGrad.addColorStop(0, '#0b1428');
+      bgGrad.addColorStop(1, '#04070f');
+      octx.fillStyle = bgGrad;
+      octx.fillRect(0, 0, W, H);
+
+      octx.strokeStyle = 'rgba(56, 189, 248, 0.055)';
+      octx.lineWidth = 1;
+      const step = 40;
+      octx.beginPath();
+      for (let x = 0; x <= W; x += step) {
+        octx.moveTo(x, 0);
+        octx.lineTo(x, H);
+      }
+      for (let y = 0; y <= H; y += step) {
+        octx.moveTo(0, y);
+        octx.lineTo(W, y);
+      }
+      octx.stroke();
+      return off;
     }
 
     init() {
@@ -1170,14 +1222,18 @@
       const W = CONFIG.ARENA_WIDTH;
       const H = CONFIG.ARENA_HEIGHT;
 
-      // Deep sci-fi background gradient
-      const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, W * 0.75);
-      bgGrad.addColorStop(0, '#0b1428');
-      bgGrad.addColorStop(1, '#04070f');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
+      // Blit pre-rendered sci-fi background & cyber-grid
+      ctx.drawImage(this.bgCache, 0, 0);
 
-      this._drawGrid(ctx, W, H, timeSec);
+      // Subtle animated horizon scanline
+      const scanY = (timeSec * 45) % H;
+      const scanGrad = ctx.createLinearGradient(0, scanY - 18, 0, scanY + 18);
+      scanGrad.addColorStop(0, 'transparent');
+      scanGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.04)');
+      scanGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = scanGrad;
+      ctx.fillRect(0, scanY - 18, W, 36);
+
       this._drawRacingLanes(ctx, W, H, timeSec);
       this._drawStartGrid(ctx, level.spawn, timeSec);
       this._drawFinishLine(ctx, level.finishLine, timeSec);
@@ -1222,31 +1278,6 @@
         ctx.fillText(text, W / 2, H - 44);
         ctx.restore();
       }
-    }
-
-    _drawGrid(ctx, W, H, timeSec) {
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.055)';
-      ctx.lineWidth = 1;
-      const step = 40;
-      ctx.beginPath();
-      for (let x = 0; x <= W; x += step) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, H);
-      }
-      for (let y = 0; y <= H; y += step) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(W, y);
-      }
-      ctx.stroke();
-
-      // Subtle animated horizon scanline
-      const scanY = ((timeSec * 45) % H);
-      const scanGrad = ctx.createLinearGradient(0, scanY - 18, 0, scanY + 18);
-      scanGrad.addColorStop(0, 'transparent');
-      scanGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.04)');
-      scanGrad.addColorStop(1, 'transparent');
-      ctx.fillStyle = scanGrad;
-      ctx.fillRect(0, scanY - 18, W, 36);
     }
 
     _drawRacingLanes(ctx, W, H, timeSec) {
@@ -1294,19 +1325,21 @@
 
     _drawWalls(ctx, walls, timeSec) {
       const glow = 0.55 + 0.2 * Math.sin(timeSec * 3);
+      ctx.save();
       for (const wall of walls) {
-        ctx.save();
         ctx.fillStyle = '#0b1222';
         ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
 
-        // Neon boundary glow
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 10;
-        ctx.strokeStyle = `rgba(56, 189, 248, ${glow})`;
-        ctx.lineWidth = 2;
+        // Fast dual-stroke neon boundary glow (avoids expensive per-wall shadowBlur)
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 5;
         ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
-        ctx.restore();
+
+        ctx.strokeStyle = `rgba(56, 189, 248, ${glow})`;
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
       }
+      ctx.restore();
     }
 
     _drawDecorations(ctx, W, H, timeSec) {
@@ -2064,27 +2097,44 @@
         ? this.raceState.routesTaken[this.raceState.routesTaken.length - 1]
         : 'NONE';
 
-      // Summarize available entrance-to-destination portal pairs (e.g. S1→S2, R1→R2)
-      const pairs = [];
-      for (let i = 0; i < level.portals.length; i += 2) {
-        const p = level.portals[i];
-        if (p) pairs.push(`${p.id}→${p.targetId}`);
+      if (!level._pairsText) {
+        const pairs = [];
+        for (let i = 0; i < level.portals.length; i += 2) {
+          const p = level.portals[i];
+          if (p) pairs.push(`${p.id}→${p.targetId}`);
+        }
+        level._pairsText = pairs.join(', ');
       }
 
       const maxDamage = level.maxDamage || 8;
       const damage = (this.raceState.hazardHits || 0) * 2 + (this.raceState.wallHits || 0);
       const shieldPct = Math.max(0, Math.round(((maxDamage - damage) / maxDamage) * 100));
 
-      this.hudLevel.textContent = `${this.levelManager.currentIndex + 1} / ${this.levelManager.levels.length} (${level.name})`;
-      this.hudLap.textContent = `${this.raceState.lap} / ${level.laps}`;
-      this.hudCheckpoint.textContent = `${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`;
-      this.hudTime.textContent = `${remaining.toFixed(2)}s`;
-      this.hudTime.classList.toggle('warning', remaining <= 10);
-      this.hudSpeed.textContent = `${Math.round(this.physics.car.speed)}`;
-      this.hudScore.textContent = `${Math.max(0, Math.round(this.raceState.score))}`;
-      this.hudRoute.textContent = `${selectedRoute} | ${pairs.join(', ')}`;
-      this.hudShield.textContent = `${shieldPct}% • ${this.attemptsLeft} TRY`;
-      this.hudShield.classList.toggle('warning', shieldPct <= 35);
+      const nextHud = {
+        level: `${this.levelManager.currentIndex + 1} / ${this.levelManager.levels.length} (${level.name})`,
+        lap: `${this.raceState.lap} / ${level.laps}`,
+        cp: `${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`,
+        time: `${remaining.toFixed(2)}s`,
+        timeWarn: remaining <= 10,
+        speed: `${Math.round(this.physics.car.speed)}`,
+        score: `${Math.max(0, Math.round(this.raceState.score))}`,
+        route: `${selectedRoute} | ${level._pairsText}`,
+        shield: `${shieldPct}% • ${this.attemptsLeft} TRY`,
+        shieldWarn: shieldPct <= 35
+      };
+
+      const prev = this._lastHud || {};
+      if (prev.level !== nextHud.level) this.hudLevel.textContent = nextHud.level;
+      if (prev.lap !== nextHud.lap) this.hudLap.textContent = nextHud.lap;
+      if (prev.cp !== nextHud.cp) this.hudCheckpoint.textContent = nextHud.cp;
+      if (prev.time !== nextHud.time) this.hudTime.textContent = nextHud.time;
+      if (prev.timeWarn !== nextHud.timeWarn) this.hudTime.classList.toggle('warning', nextHud.timeWarn);
+      if (prev.speed !== nextHud.speed) this.hudSpeed.textContent = nextHud.speed;
+      if (prev.score !== nextHud.score) this.hudScore.textContent = nextHud.score;
+      if (prev.route !== nextHud.route) this.hudRoute.textContent = nextHud.route;
+      if (prev.shield !== nextHud.shield) this.hudShield.textContent = nextHud.shield;
+      if (prev.shieldWarn !== nextHud.shieldWarn) this.hudShield.classList.toggle('warning', nextHud.shieldWarn);
+      this._lastHud = nextHud;
     }
 
     _loop(timestamp) {
