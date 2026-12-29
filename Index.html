@@ -43,6 +43,10 @@
           <span class="stat-label">ROUTE</span>
           <span class="stat-value" id="hud-route">NONE</span>
         </div>
+        <div class="stat-pill">
+          <span class="stat-label">SHIELD</span>
+          <span class="stat-value" id="hud-shield">100% • 3</span>
+        </div>
       </div>
 
       <div class="hud-actions">
@@ -133,11 +137,12 @@
             <button id="btn-sound-back" class="primary-btn">Back</button>
           </div>
 
-          <!-- PAUSE / LEVEL COMPLETE / VICTORY / TIME UP VIEW -->
+          <!-- PAUSE / LEVEL COMPLETE / VICTORY / GAME OVER VIEW -->
           <div id="menu-status" class="menu-view hidden">
             <p class="overlay-kicker" id="overlay-kicker">RACE PAUSED</p>
             <h2 class="overlay-title" id="overlay-title">PORTAL RACER</h2>
             <p class="overlay-desc" id="overlay-desc"></p>
+            <div id="status-stats" class="status-stats hidden"></div>
             <div class="menu-stack">
               <button id="overlay-action" class="primary-btn">Resume</button>
               <div class="menu-row">

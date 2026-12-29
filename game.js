@@ -281,6 +281,13 @@
         setTimeout(() => this._playNote(n, 'triangle', 0.22, 0.11, 2400), idx * 95);
       });
     }
+
+    playFail() {
+      const notes = [330, 261.63, 196];
+      notes.forEach((n, idx) => {
+        setTimeout(() => this._playNote(n, 'sawtooth', 0.2, 0.1, 900), idx * 110);
+      });
+    }
   }
 
   /* =========================================================================
@@ -310,6 +317,7 @@
           laps: 2,
           parTime: 32,
           timeLimit: 60,
+          maxDamage: 8,
           tutorialHint: 'USE WASD / ARROWS TO DRIVE  •  ENTER SAFE (WIDE) OR RISK (SHORTCUT) PORTAL',
           spawn: { x: 240, y: 585, angle: 0 },
           walls: [
@@ -351,6 +359,7 @@
           laps: 2,
           parTime: 38,
           timeLimit: 75,
+          maxDamage: 6,
           spawn: { x: 180, y: 600, angle: 0 },
           walls: [
             ...outerWalls,
@@ -399,6 +408,7 @@
           laps: 3,
           parTime: 54,
           timeLimit: 100,
+          maxDamage: 6,
           spawn: { x: 210, y: 605, angle: 0 },
           walls: [
             ...outerWalls,
@@ -1784,6 +1794,8 @@
       this.hudSpeed = document.getElementById('hud-speed');
       this.hudScore = document.getElementById('hud-score');
       this.hudRoute = document.getElementById('hud-route');
+      this.hudShield = document.getElementById('hud-shield');
+      this.statusStats = document.getElementById('status-stats');
 
       this.sound = new SoundManager();
       this.levelManager = new LevelManager();
@@ -1806,7 +1818,8 @@
       this.levelCards = Array.from(document.querySelectorAll('.level-card'));
       this.soundReturnView = 'main';
 
-      this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
+      this.state = 'MENU'; // MENU | PLAYING | PAUSED | FAILED | GAME_OVER | LEVEL_COMPLETE | VICTORY
+      this.attemptsLeft = 3;
       this.raceState = {
         lap: 1,
         nextCheckpoint: 0,
@@ -1883,6 +1896,7 @@
     _selectLevel(idx) {
       if (idx < 0 || idx >= this.levelManager.levels.length) return;
       this.levelManager.currentIndex = idx;
+      this.attemptsLeft = 3;
       this.levelCards.forEach((c, i) => c.classList.toggle('selected', i === idx));
       this._loadCurrentLevel();
     }
@@ -1896,6 +1910,7 @@
 
     _exitToMainMenu() {
       this.state = 'MENU';
+      this.attemptsLeft = 3;
       this._loadCurrentLevel();
       this._showMenuView('main');
     }
@@ -1953,8 +1968,12 @@
       if (this.state === 'MENU' || this.state === 'PAUSED') {
         this.state = 'PLAYING';
         this._hideOverlay();
-      } else if (this.state === 'TIME_UP') {
+      } else if (this.state === 'FAILED') {
         this._loadCurrentLevel();
+        this.state = 'PLAYING';
+        this._hideOverlay();
+      } else if (this.state === 'GAME_OVER') {
+        this._selectLevel(0);
         this.state = 'PLAYING';
         this._hideOverlay();
       } else if (this.state === 'LEVEL_COMPLETE') {
@@ -1970,6 +1989,9 @@
     }
 
     _restartLevel() {
+      if (this.state === 'GAME_OVER' || this.attemptsLeft <= 0) {
+        this.attemptsLeft = 3;
+      }
       this._loadCurrentLevel();
       this.state = 'PLAYING';
       this._hideOverlay();
@@ -1985,11 +2007,22 @@
       }
     }
 
-    _showOverlay(kicker, title, desc, btnText) {
+    _showOverlay(kicker, title, desc, btnText, stats = null) {
       this.overlayKicker.textContent = kicker;
       this.overlayTitle.textContent = title;
       this.overlayDesc.textContent = desc;
       this.overlayBtn.textContent = btnText;
+
+      if (stats && stats.length) {
+        this.statusStats.innerHTML = stats
+          .map((s) => `<div class="status-stat"><span>${s.label}</span><strong>${s.value}</strong></div>`)
+          .join('');
+        this.statusStats.classList.remove('hidden');
+      } else {
+        this.statusStats.innerHTML = '';
+        this.statusStats.classList.add('hidden');
+      }
+
       this._showMenuView('status');
     }
 
@@ -2012,6 +2045,10 @@
         if (p) pairs.push(`${p.id}→${p.targetId}`);
       }
 
+      const maxDamage = level.maxDamage || 8;
+      const damage = (this.raceState.hazardHits || 0) * 2 + (this.raceState.wallHits || 0);
+      const shieldPct = Math.max(0, Math.round(((maxDamage - damage) / maxDamage) * 100));
+
       this.hudLevel.textContent = `${this.levelManager.currentIndex + 1} / ${this.levelManager.levels.length} (${level.name})`;
       this.hudLap.textContent = `${this.raceState.lap} / ${level.laps}`;
       this.hudCheckpoint.textContent = `${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`;
@@ -2020,6 +2057,8 @@
       this.hudSpeed.textContent = `${Math.round(this.physics.car.speed)}`;
       this.hudScore.textContent = `${Math.max(0, Math.round(this.raceState.score))}`;
       this.hudRoute.textContent = `${selectedRoute} | ${pairs.join(', ')}`;
+      this.hudShield.textContent = `${shieldPct}% • ${this.attemptsLeft} TRY`;
+      this.hudShield.classList.toggle('warning', shieldPct <= 35);
     }
 
     _loop(timestamp) {
@@ -2042,15 +2081,44 @@
         this._updateHUD();
 
         const remaining = (level.timeLimit || 60) - this.raceState.elapsed;
-        if (remaining <= 0 && !this.raceState.completed) {
-          this.state = 'TIME_UP';
+        const maxDamage = level.maxDamage || 8;
+        const damage = (this.raceState.hazardHits || 0) * 2 + (this.raceState.wallHits || 0);
+
+        if ((remaining <= 0 || damage >= maxDamage) && !this.raceState.completed) {
           this.sound.updateVehicleAudio(this.physics.car, false);
-          this._showOverlay(
-            `${level.name.toUpperCase()}`,
-            'TIME EXPIRED',
-            `Score: ${Math.max(0, Math.round(this.raceState.score))}  |  Checkpoints: ${this.raceState.nextCheckpoint} / ${level.checkpoints.length}`,
-            'Retry Level'
-          );
+          this.sound.playFail();
+          this.attemptsLeft = Math.max(0, this.attemptsLeft - 1);
+
+          const reason = remaining <= 0 ? 'TIME EXPIRED' : 'EXCESSIVE COLLISIONS';
+          const score = Math.max(0, Math.round(this.raceState.score));
+          const stats = [
+            { label: 'SCORE', value: `${score}` },
+            { label: 'TIME', value: `${this.raceState.elapsed.toFixed(2)}s` },
+            { label: 'CHECKPOINTS', value: `${this.raceState.nextCheckpoint}/${level.checkpoints.length}` },
+            { label: 'HAZARD HITS', value: `${this.raceState.hazardHits}` },
+            { label: 'WALL HITS', value: `${this.raceState.wallHits}` },
+            { label: 'ATTEMPTS LEFT', value: `${this.attemptsLeft}` }
+          ];
+
+          if (this.attemptsLeft > 0) {
+            this.state = 'FAILED';
+            this._showOverlay(
+              `${level.name.toUpperCase()} — ${reason}`,
+              'ATTEMPT FAILED',
+              `You have ${this.attemptsLeft} racing attempt${this.attemptsLeft === 1 ? '' : 's'} remaining.`,
+              `Retry Attempt (${this.attemptsLeft} Left)`,
+              stats
+            );
+          } else {
+            this.state = 'GAME_OVER';
+            this._showOverlay(
+              `${reason} — NO ATTEMPTS LEFT`,
+              'GAME OVER',
+              'All 3 racing attempts were exhausted. Restart the challenge from Level 1!',
+              'Restart Challenge',
+              stats
+            );
+          }
         } else if (this.raceState.completed) {
           this.sound.updateVehicleAudio(this.physics.car, false);
           this.sound.playWin();
@@ -2067,24 +2135,32 @@
           const routesSummary = this.raceState.routesTaken.length
             ? this.raceState.routesTaken.join(' → ')
             : 'Direct';
-          const cleanNote = cleanRiskBonus > 0 ? '  |  Clean Risk +400' : '';
-          const summary = `Time: ${this.raceState.elapsed.toFixed(2)}s  |  Routes: ${routesSummary}  |  Hits: ${hazardHits + wallHits}  |  Skipped: ${missed}${cleanNote}`;
+          const stats = [
+            { label: 'FINAL SCORE', value: `${score}` },
+            { label: 'TIME', value: `${this.raceState.elapsed.toFixed(2)}s` },
+            { label: 'ROUTES', value: routesSummary },
+            { label: 'COLLISIONS', value: `${hazardHits + wallHits}` },
+            { label: 'SKIPPED CP', value: `${missed}` },
+            { label: 'CLEAN RISK', value: cleanRiskBonus > 0 ? `+${cleanRiskBonus}` : '0' }
+          ];
 
           if (this.levelManager.hasNextLevel()) {
             this.state = 'LEVEL_COMPLETE';
             this._showOverlay(
               `${level.name.toUpperCase()} CLEARED`,
               `SCORE: ${score}`,
-              summary,
-              `Continue to Level ${this.levelManager.currentIndex + 2}`
+              'All checkpoints & finish line objectives completed!',
+              `Continue to Level ${this.levelManager.currentIndex + 2}`,
+              stats
             );
           } else {
             this.state = 'VICTORY';
             this._showOverlay(
               'CHAMPIONSHIP COMPLETE',
               `FINAL SCORE: ${score}`,
-              summary,
-              'Play Again'
+              'You conquered every Portal Racer arena!',
+              'Play Again',
+              stats
             );
           }
         }

@@ -329,6 +329,35 @@ body {
   cursor: pointer;
 }
 
+.status-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.status-stat {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.status-stat span {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.status-stat strong {
+  font-size: 0.86rem;
+  color: var(--text-primary);
+}
+
 .overlay-kicker {
   font-size: 0.72rem;
   font-weight: 800;
