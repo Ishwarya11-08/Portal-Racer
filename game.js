@@ -317,9 +317,15 @@
 
       car.speed = Math.hypot(car.vx, car.vy);
 
-      // Integrate position
-      car.x += car.vx * dt;
-      car.y += car.vy * dt;
+      // Sub-stepped collision-aware integration to prevent wall tunneling
+      const subSteps = 2;
+      const subDt = dt / subSteps;
+      for (let s = 0; s < subSteps; s++) {
+        car.x += car.vx * subDt;
+        car.y += car.vy * subDt;
+        this._resolveWallCollisions(car, level.walls);
+        this._clampToArena(car);
+      }
 
       // Exhaust / drift particles from dual rear thrusters
       if (controls.accelerate && Math.random() < 0.75) {
@@ -334,9 +340,7 @@
         );
       }
 
-      // Collisions & triggers
-      this._resolveWallCollisions(car, level.walls);
-      this._clampToArena(car);
+      // Triggers
       this._checkBoostPads(car, level.boostPads);
       this._checkPortals(car, level.portals);
       this._checkCheckpointsAndFinish(car, level, raceState);
