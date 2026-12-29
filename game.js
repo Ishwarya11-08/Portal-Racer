@@ -1794,6 +1794,17 @@
       this.btnAI = document.getElementById('btn-ai');
       this.btnMute = document.getElementById('btn-mute');
       this.volumeSlider = document.getElementById('volume-slider');
+      this.menuMuteBtn = document.getElementById('btn-menu-mute');
+      this.menuVolumeSlider = document.getElementById('menu-volume-slider');
+
+      this.menuViews = {
+        main: document.getElementById('menu-main'),
+        instructions: document.getElementById('menu-instructions'),
+        sound: document.getElementById('menu-sound'),
+        status: document.getElementById('menu-status')
+      };
+      this.levelCards = Array.from(document.querySelectorAll('.level-card'));
+      this.soundReturnView = 'main';
 
       this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
       this.raceState = {
@@ -1821,21 +1832,72 @@
       this.overlayBtn.addEventListener('click', () => this._handleOverlayAction());
       this.btnAI.addEventListener('click', () => this._toggleAI());
       this.btnMute.addEventListener('click', () => this._toggleMute());
-      this.volumeSlider.addEventListener('input', (e) => {
+      this.menuMuteBtn.addEventListener('click', () => this._toggleMute());
+
+      const onVolumeChange = (val) => {
         this.sound.unlock();
-        this.sound.setVolume(parseFloat(e.target.value));
+        this.sound.setVolume(val);
+        this.volumeSlider.value = val;
+        this.menuVolumeSlider.value = val;
+      };
+      this.volumeSlider.addEventListener('input', (e) => onVolumeChange(parseFloat(e.target.value)));
+      this.menuVolumeSlider.addEventListener('input', (e) => onVolumeChange(parseFloat(e.target.value)));
+
+      // Main menu & level selection controls
+      document.getElementById('btn-play').addEventListener('click', () => this._handleOverlayAction());
+      document.getElementById('btn-instructions').addEventListener('click', () => this._showMenuView('instructions'));
+      document.getElementById('btn-inst-back').addEventListener('click', () => this._showMenuView('main'));
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        this.soundReturnView = 'main';
+        this._showMenuView('sound');
       });
+      document.getElementById('btn-sound-back').addEventListener('click', () => this._showMenuView(this.soundReturnView));
+      document.getElementById('btn-menu-restart').addEventListener('click', () => {
+        this._selectLevel(0);
+        this._restartLevel();
+      });
+
+      this.levelCards.forEach((card) => {
+        card.addEventListener('click', () => {
+          const idx = parseInt(card.dataset.level, 10);
+          this._selectLevel(idx);
+        });
+      });
+
+      // Status / Pause menu controls
+      document.getElementById('btn-status-sound').addEventListener('click', () => {
+        this.soundReturnView = 'status';
+        this._showMenuView('sound');
+      });
+      document.getElementById('btn-status-restart').addEventListener('click', () => this._restartLevel());
+      document.getElementById('btn-status-exit').addEventListener('click', () => this._exitToMainMenu());
+
       document.getElementById('btn-restart').addEventListener('click', () => this._restartLevel());
       document.getElementById('btn-pause').addEventListener('click', () => this._togglePause());
 
-      this._showOverlay(
-        'SINGLE-SCREEN ARENA',
-        'PORTAL RACER',
-        'Race through checkpoints, hit boost pads, and warp through linked portals to set the fastest time.',
-        'Start Race'
-      );
+      this._showMenuView('main');
 
       requestAnimationFrame(this._loop);
+    }
+
+    _selectLevel(idx) {
+      if (idx < 0 || idx >= this.levelManager.levels.length) return;
+      this.levelManager.currentIndex = idx;
+      this.levelCards.forEach((c, i) => c.classList.toggle('selected', i === idx));
+      this._loadCurrentLevel();
+    }
+
+    _showMenuView(viewName) {
+      Object.entries(this.menuViews).forEach(([key, el]) => {
+        el.classList.toggle('hidden', key !== viewName);
+      });
+      this.overlay.classList.add('visible');
+    }
+
+    _exitToMainMenu() {
+      this.state = 'MENU';
+      this._loadCurrentLevel();
+      this._showMenuView('main');
     }
 
     _loadCurrentLevel() {
@@ -1870,6 +1932,7 @@
       this.sound.unlock();
       const muted = this.sound.toggleMute();
       this.btnMute.textContent = muted ? '🔇' : '🔊';
+      this.menuMuteBtn.textContent = muted ? 'Muted 🔇' : 'Unmuted 🔊';
     }
 
     _handleAction(action) {
@@ -1896,12 +1959,11 @@
         this._hideOverlay();
       } else if (this.state === 'LEVEL_COMPLETE') {
         this.levelManager.nextLevel();
-        this._loadCurrentLevel();
+        this._selectLevel(this.levelManager.currentIndex);
         this.state = 'PLAYING';
         this._hideOverlay();
       } else if (this.state === 'VICTORY') {
-        this.levelManager.resetToFirst();
-        this._loadCurrentLevel();
+        this._selectLevel(0);
         this.state = 'PLAYING';
         this._hideOverlay();
       }
@@ -1928,7 +1990,7 @@
       this.overlayTitle.textContent = title;
       this.overlayDesc.textContent = desc;
       this.overlayBtn.textContent = btnText;
-      this.overlay.classList.add('visible');
+      this._showMenuView('status');
     }
 
     _hideOverlay() {

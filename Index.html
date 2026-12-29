@@ -61,18 +61,92 @@
 
       <div id="overlay" class="overlay visible">
         <div class="overlay-card">
-          <p class="overlay-kicker" id="overlay-kicker">SINGLE-SCREEN ARENA</p>
-          <h2 class="overlay-title" id="overlay-title">PORTAL RACER</h2>
-          <p class="overlay-desc" id="overlay-desc">
-            Race through checkpoints, hit boost pads, and warp through linked portals to set the fastest time.
-          </p>
-          <div class="controls-grid">
-            <div class="control-item"><kbd>W</kbd> / <kbd>↑</kbd> Accelerate</div>
-            <div class="control-item"><kbd>S</kbd> / <kbd>↓</kbd> Brake / Reverse</div>
-            <div class="control-item"><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Steer</div>
-            <div class="control-item"><kbd>Space</kbd> Drift &nbsp;|&nbsp; <kbd>R</kbd> Restart</div>
+          <!-- MAIN MENU + LEVEL SELECTION -->
+          <div id="menu-main" class="menu-view">
+            <p class="overlay-kicker">SINGLE-SCREEN SCI-FI ARENA</p>
+            <h2 class="overlay-title">PORTAL RACER</h2>
+            <p class="overlay-desc">
+              Master portal warps, dodge moving energy hazards, and choose between Safe routes and Risky shortcuts.
+            </p>
+
+            <div class="level-cards" id="level-cards">
+              <button class="level-card selected" data-level="0">
+                <span class="level-badge tutorial">TUTORIAL</span>
+                <strong>Level 1: Neon Circuit</strong>
+                <small>Learn steering, portals &amp; route choice</small>
+              </button>
+              <button class="level-card" data-level="1">
+                <span class="level-badge advanced">ADVANCED</span>
+                <strong>Level 2: Twin-Gate Gauntlet</strong>
+                <small>Multi-portals, laser gates &amp; tight turns</small>
+              </button>
+              <button class="level-card" data-level="2">
+                <span class="level-badge master">MASTER</span>
+                <strong>Level 3: Hyper-Loop Arena</strong>
+                <small>3-lap slalom, dual spinners &amp; boosts</small>
+              </button>
+            </div>
+
+            <div class="menu-stack">
+              <button id="btn-play" class="primary-btn">Play Race</button>
+              <div class="menu-row">
+                <button id="btn-instructions" class="secondary-btn">Instructions</button>
+                <button id="btn-sound" class="secondary-btn">Sound Settings</button>
+                <button id="btn-menu-restart" class="secondary-btn">Restart</button>
+              </div>
+            </div>
           </div>
-          <button id="overlay-action" class="primary-btn">Start Race</button>
+
+          <!-- INSTRUCTIONS VIEW -->
+          <div id="menu-instructions" class="menu-view hidden">
+            <p class="overlay-kicker">HOW TO PLAY</p>
+            <h2 class="overlay-title">INSTRUCTIONS</h2>
+            <div class="controls-grid">
+              <div class="control-item"><kbd>W</kbd> / <kbd>↑</kbd> Accelerate</div>
+              <div class="control-item"><kbd>S</kbd> / <kbd>↓</kbd> Brake / Reverse</div>
+              <div class="control-item"><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Steer</div>
+              <div class="control-item"><kbd>Space</kbd> Drift &nbsp;|&nbsp; <kbd>P</kbd> Pause</div>
+            </div>
+            <ul class="instructions-list">
+              <li><strong>Checkpoints:</strong> Clear green gates in order to unlock the Finish Line.</li>
+              <li><strong>Portals:</strong> Drive directly into a portal core to warp to its linked exit.</li>
+              <li><strong>Routes:</strong> Choose <em>SAFE</em> for open paths or <em>RISK</em> shortcuts for bonus points.</li>
+              <li><strong>Hazards:</strong> Avoid spinning beams, laser gates, and charged zones.</li>
+            </ul>
+            <button id="btn-inst-back" class="primary-btn">Back to Menu</button>
+          </div>
+
+          <!-- SOUND SETTINGS VIEW -->
+          <div id="menu-sound" class="menu-view hidden">
+            <p class="overlay-kicker">AUDIO &amp; MIXER</p>
+            <h2 class="overlay-title">SOUND SETTINGS</h2>
+            <div class="sound-panel">
+              <div class="sound-row">
+                <span>Master Audio</span>
+                <button id="btn-menu-mute" class="secondary-btn">Unmuted 🔊</button>
+              </div>
+              <div class="sound-row">
+                <span>Master Volume</span>
+                <input id="menu-volume-slider" type="range" min="0" max="1" step="0.05" value="0.6" />
+              </div>
+            </div>
+            <button id="btn-sound-back" class="primary-btn">Back</button>
+          </div>
+
+          <!-- PAUSE / LEVEL COMPLETE / VICTORY / TIME UP VIEW -->
+          <div id="menu-status" class="menu-view hidden">
+            <p class="overlay-kicker" id="overlay-kicker">RACE PAUSED</p>
+            <h2 class="overlay-title" id="overlay-title">PORTAL RACER</h2>
+            <p class="overlay-desc" id="overlay-desc"></p>
+            <div class="menu-stack">
+              <button id="overlay-action" class="primary-btn">Resume</button>
+              <div class="menu-row">
+                <button id="btn-status-sound" class="secondary-btn">Sound</button>
+                <button id="btn-status-restart" class="secondary-btn">Restart</button>
+                <button id="btn-status-exit" class="secondary-btn">Main Menu</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </main>
