@@ -497,6 +497,10 @@
             raceState.nextCheckpoint = portal.advanceCheckpointTo;
           }
 
+          if (raceState && portal.label) {
+            raceState.routesTaken.push(portal.label);
+          }
+
           // Exit activation burst
           for (let i = 0; i < 18; i++) {
             const a = (Math.PI * 2 * i) / 18;
@@ -613,11 +617,21 @@
       this._drawCar(ctx, physics.car);
 
       if (level.tutorialHint) {
+        let text = level.tutorialHint;
+        if (raceState.nextCheckpoint === 0) {
+          text = 'STEP 1 (STEERING): Use WASD / Arrows to drive through the green checkpoint';
+        } else if (raceState.nextCheckpoint === 1) {
+          text = 'STEP 2 (ROUTE SELECTION): Enter SAFE (wide) or RISK (shortcut) portal';
+        } else if (raceState.nextCheckpoint < level.checkpoints.length) {
+          text = 'STEP 3 (CHECKPOINTS): Clear the remaining green checkpoints in order';
+        } else {
+          text = 'FINAL OBJECTIVE: Finish Line active — cross FINISH to complete the lap!';
+        }
+
         ctx.save();
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
         ctx.lineWidth = 1;
-        const text = level.tutorialHint;
         ctx.font = '700 11px "Segoe UI", sans-serif';
         const w = ctx.measureText(text).width + 24;
         ctx.beginPath();
@@ -1089,7 +1103,7 @@
       this.input = new InputHandler((action) => this._handleAction(action));
 
       this.state = 'MENU'; // MENU | PLAYING | PAUSED | LEVEL_COMPLETE | VICTORY
-      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false };
+      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [] };
       this.lastTimestamp = 0;
       this.animTime = 0;
 
@@ -1118,7 +1132,7 @@
     _loadCurrentLevel() {
       const level = this.levelManager.getCurrentLevel();
       this.physics.resetCar(level.spawn);
-      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false };
+      this.raceState = { lap: 1, nextCheckpoint: 0, elapsed: 0, completed: false, routesTaken: [] };
       this._updateHUD();
     }
 
@@ -1201,20 +1215,26 @@
         this._updateHUD();
 
         if (this.raceState.completed) {
+          const riskCount = this.raceState.routesTaken.filter((r) => r === 'RISK').length;
+          const score = Math.max(100, Math.round(2500 - this.raceState.elapsed * 40 + riskCount * 300));
+          const routesSummary = this.raceState.routesTaken.length
+            ? this.raceState.routesTaken.join(' → ')
+            : 'Direct';
+
           if (this.levelManager.hasNextLevel()) {
             this.state = 'LEVEL_COMPLETE';
             this._showOverlay(
               `${level.name.toUpperCase()} CLEARED`,
-              `TIME: ${this.raceState.elapsed.toFixed(2)}s`,
-              'Great driving! Ready for the next arena?',
-              'Next Level'
+              `SCORE: ${score}`,
+              `Time: ${this.raceState.elapsed.toFixed(2)}s  |  Routes: ${routesSummary}`,
+              'Continue to Level 2'
             );
           } else {
             this.state = 'VICTORY';
             this._showOverlay(
               'CHAMPIONSHIP COMPLETE',
-              `FINAL TIME: ${this.raceState.elapsed.toFixed(2)}s`,
-              'You conquered all Portal Racer arenas!',
+              `FINAL SCORE: ${score}`,
+              `Time: ${this.raceState.elapsed.toFixed(2)}s  |  Routes: ${routesSummary}`,
               'Play Again'
             );
           }
